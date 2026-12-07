@@ -1,6 +1,12 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, SCENE_KEYS } from '../game/config.js';
-import { GAME_EVENTS, getAudioManager, getProgressStore } from '../game/gameState.js';
+import {
+  GAME_EVENTS,
+  createCleanIslandStartData,
+  getAudioManager,
+  getProgressStore,
+  resetAllGameProgress,
+} from '../game/gameState.js';
 import {
   ANIM_KEYS,
   SHEET_KEYS,
@@ -15,10 +21,10 @@ interface MenuSceneData {
   readonly resetDone?: boolean;
 }
 
-type MenuModalMode = 'none' | 'audio_settings' | 'confirm_reset' | 'info';
+type MenuModalMode = 'none' | 'opening' | 'audio_settings' | 'confirm_reset' | 'info';
 
 interface MenuButtonEntry {
-  readonly id: 'play' | 'audio' | 'reset' | 'info';
+  readonly id: 'play' | 'group_info' | 'audio' | 'reset' | 'info';
   readonly container: Phaser.GameObjects.Container;
   readonly outerBg: Phaser.GameObjects.Rectangle;
   readonly innerBg: Phaser.GameObjects.Rectangle;
@@ -93,12 +99,20 @@ export class MenuScene extends Phaser.Scene {
   // Info / Controls Modal
   private infoModal!: Phaser.GameObjects.Container;
 
+  // Opening Text Box (Sambutan & Info Kelompok) Modal + Top-Right Toggle Pill
+  private openingModal!: Phaser.GameObjects.Container;
+  private groupTogglePillBg!: Phaser.GameObjects.Rectangle;
+  private groupTogglePillText!: Phaser.GameObjects.Text;
+
   constructor() {
     super(SCENE_KEYS.MENU);
   }
 
   public init(data?: MenuSceneData): void {
     this.resetDone = Boolean(data?.resetDone);
+    if (this.sys?.settings) {
+      this.sys.settings.data = {};
+    }
     this.modalMode = 'none';
     this.selectedButtonIndex = 0;
     this.confirmSelectedIndex = 1;
@@ -119,6 +133,7 @@ export class MenuScene extends Phaser.Scene {
     if (this.scene.isActive(SCENE_KEYS.HUD)) {
       this.scene.stop(SCENE_KEYS.HUD);
     }
+    this.scene.bringToTop(SCENE_KEYS.MENU);
 
     const progressStore = getProgressStore(this);
     const audio = getAudioManager(this);
@@ -133,10 +148,18 @@ export class MenuScene extends Phaser.Scene {
     );
     this.createTitlePlaque(progress.virtues, progress.dragonFormUnlocked);
     this.createBottomWoodButtons();
+    this.createGroupInfoTogglePill();
+    this.createOpeningWelcomeModal();
     this.createAudioSettingsModal();
     this.createConfirmResetModal();
     this.createInfoControlsModal();
     this.setupKeyboardNavigation();
+
+    // Tampilkan Opening Text Box otomatis sebagai panel sambutan sebelum mulai
+    const openingSeen = Boolean(this.registry.get('openingBoxSeen'));
+    if (!this.resetDone && !openingSeen) {
+      this.openOpeningModal();
+    }
 
     const syncAudioUi = (): void => {
       this.renderAudioModal();
@@ -421,7 +444,7 @@ export class MenuScene extends Phaser.Scene {
   ): void {
     const cx = GAME_WIDTH / 2;
     const cy = 58;
-    const plaqueW = 446;
+    const plaqueW = 366;
     const plaqueH = 72;
 
     createPixelPanelGraphics(this, cx, cy, plaqueW, plaqueH, 'wood', {
@@ -535,30 +558,36 @@ export class MenuScene extends Phaser.Scene {
       {
         id: 'play',
         label: this.hasProgress ? ID_TEXT.menu.continueShort : ID_TEXT.menu.startShort,
-        width: 126,
+        width: 102,
         onActivate: () => this.launchIsland(),
+      },
+      {
+        id: 'group_info',
+        label: ID_TEXT.menu.groupInfoButton,
+        width: 122,
+        onActivate: () => this.toggleOpeningModal(),
       },
       {
         id: 'audio',
         label: ID_TEXT.menu.audioSettingsButton,
-        width: 158,
+        width: 132,
         onActivate: () => this.openAudioSettingsModal(),
       },
       {
         id: 'reset',
         label: ID_TEXT.menu.resetProgressButton,
-        width: 136,
+        width: 112,
         onActivate: () => this.openConfirmResetModal(),
       },
       {
         id: 'info',
         label: ID_TEXT.menu.infoControlsButton,
-        width: 136,
+        width: 112,
         onActivate: () => this.openInfoModal(),
       },
     ];
 
-    const gap = 10;
+    const gap = 8;
     const totalW =
       specs.reduce((sum, item) => sum + item.width, 0) + gap * (specs.length - 1);
     let cursorX = Math.round((GAME_WIDTH - totalW) / 2);
@@ -581,7 +610,7 @@ export class MenuScene extends Phaser.Scene {
       const label = this.add
         .text(0, 0, spec.label, {
           fontFamily: 'monospace',
-          fontSize: '11px',
+          fontSize: '10px',
           fontStyle: 'bold',
           color: '#fffbeb',
           stroke: '#361907',
@@ -664,6 +693,183 @@ export class MenuScene extends Phaser.Scene {
       btn.bevelTop.setAlpha(selected ? 0.9 : 0.45);
       btn.label.setColor(selected ? '#ffffff' : '#f5e6ca');
     });
+  }
+
+  // =========================================================================
+  // Opening Text Box (Sambutan & Info Kelompok) + Tombol Buka-Tutup
+  // =========================================================================
+
+  private createGroupInfoTogglePill(): void {
+    const audio = getAudioManager(this);
+    // Digeser turun & masuk ke dalam batas layar agar tombol "× Tutup Info" tampil utuh tidak terpotong
+    const pillX = GAME_WIDTH - 70;
+    const pillY = 26;
+
+    this.groupTogglePillBg = this.add
+      .rectangle(pillX, pillY, 112, 22, 0x163842, 0.94)
+      .setStrokeStyle(1.5, 0xf4c95d)
+      .setDepth(9100)
+      .setInteractive({ useHandCursor: true });
+
+    this.groupTogglePillText = this.add
+      .text(pillX, pillY, `✦ ${ID_TEXT.menu.groupInfoButton}`, {
+        fontFamily: 'monospace',
+        fontSize: '9px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+      })
+      .setOrigin(0.5)
+      .setDepth(9101);
+
+    this.groupTogglePillBg.on('pointerover', () => {
+      this.groupTogglePillBg.setFillStyle(0x215261, 0.98);
+    });
+    this.groupTogglePillBg.on('pointerout', () => {
+      this.syncGroupTogglePillUi();
+    });
+    this.groupTogglePillBg.on('pointerdown', () => {
+      audio.unlock();
+      audio.playSfx('menu_click');
+      this.toggleOpeningModal();
+    });
+  }
+
+  private syncGroupTogglePillUi(): void {
+    if (!this.groupTogglePillBg || !this.groupTogglePillText) {
+      return;
+    }
+    const isOpen = this.modalMode === 'opening';
+    this.groupTogglePillBg
+      .setFillStyle(isOpen ? 0x6b2f12 : 0x163842, 0.96)
+      .setStrokeStyle(1.5, isOpen ? 0xfef08a : 0xf4c95d);
+    this.groupTogglePillText.setText(
+      isOpen ? ID_TEXT.menu.openingBox.closePillLabel : `✦ ${ID_TEXT.menu.groupInfoButton}`,
+    );
+  }
+
+  private createOpeningWelcomeModal(): void {
+    const cx = GAME_WIDTH / 2;
+    const cy = 192;
+    const panelW = 556;
+    const panelH = 266;
+    const leftEdge = cx - panelW / 2;
+    const topEdge = cy - panelH / 2;
+    const boxText = ID_TEXT.menu.openingBox;
+
+    const elements: Phaser.GameObjects.GameObject[] = [];
+
+    const dimmer = this.add
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x050b10, 0.8)
+      .setInteractive();
+    const frame = createPixelPanelGraphics(this, cx, cy, panelW, panelH, 'scroll', {
+      alpha: 0.99,
+      withRollers: true,
+      withShadow: true,
+    });
+    elements.push(dimmer, frame);
+
+    const icon = this.add
+      .image(leftEdge + 28, topEdge + 26, TEXTURE_KEYS.XIAO_LI)
+      .setScale(0.95);
+    const title = this.add
+      .text(cx + 8, topEdge + 19, boxText.title, {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        stroke: '#2b1406',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5);
+    const subtitle = this.add
+      .text(cx + 8, topEdge + 37, boxText.subtitle, {
+        fontFamily: 'monospace',
+        fontSize: '9.5px',
+        fontStyle: 'bold',
+        color: '#5eead4',
+      })
+      .setOrigin(0.5);
+    elements.push(icon, title, subtitle);
+
+    // Penjelasan singkat permainan (Khonghucu, abad ke-6 SM, Guru Kongzi, Xiao Li, Liu Yi, Wu Chang)
+    const descBox = this.add
+      .rectangle(cx, topEdge + 100, panelW - 36, 96, 0x0f222b, 0.96)
+      .setStrokeStyle(1.5, 0x35b89a);
+    const descHeading = this.add.text(leftEdge + 28, topEdge + 57, boxText.descriptionHeading, {
+      fontFamily: 'monospace',
+      fontSize: '9.5px',
+      fontStyle: 'bold',
+      color: '#fde68a',
+    });
+    const descBody = this.add.text(leftEdge + 28, topEdge + 71, boxText.descriptionBody, {
+      fontFamily: 'monospace',
+      fontSize: '9px',
+      color: '#f8fafc',
+      wordWrap: { width: panelW - 56 },
+      lineSpacing: 3,
+    });
+    elements.push(descBox, descHeading, descBody);
+
+    // Daftar Nama Lengkap & NIM Pembuat Game
+    const teamBox = this.add
+      .rectangle(cx, topEdge + 205, panelW - 36, 96, 0x1a1724, 0.96)
+      .setStrokeStyle(1.5, 0xe6b84c);
+    const teamHeading = this.add.text(leftEdge + 28, topEdge + 163, boxText.teamHeading, {
+      fontFamily: 'monospace',
+      fontSize: '9.5px',
+      fontStyle: 'bold',
+      color: '#fde68a',
+    });
+    elements.push(teamBox, teamHeading);
+
+    const roleColors = ['#6ee7b7', '#fca5a5', '#93c5fd', '#f9a8d4'];
+    boxText.teamMembers.forEach((member, idx) => {
+      const rowY = topEdge + 180 + idx * 17;
+      const memberLine = this.add.text(
+        leftEdge + 30,
+        rowY,
+        `• ${member.name} (${member.nim})`,
+        {
+          fontFamily: 'monospace',
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#fffbeb',
+        },
+      );
+      const roleBadge = this.add
+        .text(leftEdge + panelW - 30, rowY + 1, member.roleTag, {
+          fontFamily: 'monospace',
+          fontSize: '8.5px',
+          fontStyle: 'bold',
+          color: roleColors[idx] ?? '#fde68a',
+        })
+        .setOrigin(1, 0);
+      elements.push(memberLine, roleBadge);
+    });
+
+    this.openingModal = this.add
+      .container(0, 0, elements)
+      .setDepth(9000)
+      .setVisible(false);
+  }
+
+  private openOpeningModal(): void {
+    this.modalMode = 'opening';
+    this.openingModal.setVisible(true);
+    this.audioModal.setVisible(false);
+    this.confirmModal.setVisible(false);
+    this.infoModal.setVisible(false);
+    this.renderButtonHighlight();
+    this.syncGroupTogglePillUi();
+  }
+
+  private toggleOpeningModal(): void {
+    if (this.modalMode === 'opening') {
+      this.registry.set('openingBoxSeen', true);
+      this.closeModals();
+    } else {
+      this.openOpeningModal();
+    }
   }
 
   // =========================================================================
@@ -930,11 +1136,13 @@ export class MenuScene extends Phaser.Scene {
   private openAudioSettingsModal(): void {
     this.modalMode = 'audio_settings';
     this.audioRowIndex = 0;
+    this.openingModal.setVisible(false);
     this.audioModal.setVisible(true);
     this.confirmModal.setVisible(false);
     this.infoModal.setVisible(false);
     this.renderButtonHighlight();
     this.renderAudioModal();
+    this.syncGroupTogglePillUi();
   }
 
   private renderAudioModal(): void {
@@ -1090,11 +1298,13 @@ export class MenuScene extends Phaser.Scene {
   private openConfirmResetModal(): void {
     this.modalMode = 'confirm_reset';
     this.confirmSelectedIndex = 1; // Always default safely to Batal
+    this.openingModal.setVisible(false);
     this.confirmModal.setVisible(true);
     this.audioModal.setVisible(false);
     this.infoModal.setVisible(false);
     this.renderButtonHighlight();
     this.renderConfirmModalSelection();
+    this.syncGroupTogglePillUi();
   }
 
   private renderConfirmModalSelection(): void {
@@ -1268,18 +1478,22 @@ export class MenuScene extends Phaser.Scene {
 
   private openInfoModal(): void {
     this.modalMode = 'info';
+    this.openingModal.setVisible(false);
     this.infoModal.setVisible(true);
     this.audioModal.setVisible(false);
     this.confirmModal.setVisible(false);
     this.renderButtonHighlight();
+    this.syncGroupTogglePillUi();
   }
 
   private closeModals(): void {
     this.modalMode = 'none';
+    this.openingModal.setVisible(false);
     this.audioModal.setVisible(false);
     this.confirmModal.setVisible(false);
     this.infoModal.setVisible(false);
     this.renderButtonHighlight();
+    this.syncGroupTogglePillUi();
   }
 
   // =========================================================================
@@ -1307,6 +1521,9 @@ export class MenuScene extends Phaser.Scene {
         } else if (this.audioRowIndex === 2) {
           this.adjustAudioVolume('sfx', delta * 0.1);
         }
+        return;
+      }
+      if (this.modalMode === 'opening') {
         return;
       }
       if (this.modalMode === 'confirm_reset') {
@@ -1352,6 +1569,12 @@ export class MenuScene extends Phaser.Scene {
         }
         return;
       }
+      if (this.modalMode === 'opening') {
+        audio.playSfx('menu_click');
+        this.registry.set('openingBoxSeen', true);
+        this.closeModals();
+        return;
+      }
       if (this.modalMode === 'info') {
         audio.playSfx('menu_click');
         this.closeModals();
@@ -1387,6 +1610,9 @@ export class MenuScene extends Phaser.Scene {
       if (this.modalMode !== 'none') {
         audio.unlock();
         audio.playSfx('menu_click');
+        if (this.modalMode === 'opening') {
+          this.registry.set('openingBoxSeen', true);
+        }
         this.closeModals();
       }
     });
@@ -1400,11 +1626,11 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private launchIsland(): void {
-    this.scene.start(SCENE_KEYS.ISLAND);
+    this.scene.start(SCENE_KEYS.ISLAND, createCleanIslandStartData());
   }
 
   private performResetProgress(): void {
-    getProgressStore(this).reset();
+    resetAllGameProgress(this);
     this.scene.restart({ resetDone: true } satisfies MenuSceneData);
   }
 }

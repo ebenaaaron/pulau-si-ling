@@ -9,6 +9,7 @@ import {
 } from '../game/config.js';
 import {
   GAME_EVENTS,
+  REGISTRY_KEYS,
   getAudioManager,
   getProgressStore,
   type CollectiblePickedUpPayload,
@@ -92,7 +93,16 @@ import {
   VIRTUE_ORDER,
   type VirtueId,
 } from '../game/virtues.js';
-import { ID_TEXT } from '../i18n/id.js';
+import {
+  MASTER_ARDO_MORAL_SPEC,
+  STORY_NPCS,
+  evaluateMasterArdoMoralChoice,
+  hasCompletedMasterMiniGame,
+  type StoryHeroMasterId,
+  type StoryNpcDefinition,
+  type StoryNpcId,
+} from '../game/storyContent.js';
+import { ID_TEXT, formatMasterDynamicLines } from '../i18n/id.js';
 import type {
   BonusMiniGameConfig,
   BonusMiniGameId,
@@ -110,7 +120,14 @@ export interface IslandSceneData {
   readonly returnedFromEnding?: boolean;
 }
 
-type ActiveUiMode = 'none' | 'dialogue' | 'shop' | 'encyclopedia' | 'fast_travel';
+type ActiveUiMode =
+  | 'none'
+  | 'dialogue'
+  | 'moral_choice'
+  | 'virtue_card'
+  | 'shop'
+  | 'encyclopedia'
+  | 'fast_travel';
 
 interface DialogueChoices {
   readonly primaryLabel: string;
@@ -119,17 +136,44 @@ interface DialogueChoices {
   readonly onSecondary?: () => void;
 }
 
+interface ScriptedDialogueBeat {
+  readonly speakerName: string;
+  readonly portraitKey: string;
+  readonly accentHex: string;
+  readonly borderColor: number;
+  readonly line: string;
+  readonly onEnter?: () => void;
+}
+
 interface DialogueState {
   speakerName: string;
   portraitKey: string;
   accentHex: string;
   borderColor: number;
   lines: readonly string[];
+  beats?: readonly ScriptedDialogueBeat[];
   lineIndex: number;
   selectedChoice: 0 | 1;
   choices: DialogueChoices | null;
+  lastLineHint?: string;
   onClose?: () => void;
 }
+
+interface StoryNpcRuntime {
+  readonly def: StoryNpcDefinition;
+  readonly sprite: Phaser.GameObjects.Sprite;
+  readonly nametag: Phaser.GameObjects.Text;
+  readonly halo: Phaser.GameObjects.Ellipse;
+  readonly statusMarker: Phaser.GameObjects.Image | null;
+}
+
+const VIRTUE_CARD_MEDALLION_KEYS: Readonly<Record<VirtueId, string>> = {
+  ren: TEXTURE_KEYS.UI_VIRTUE_REN,
+  yi: TEXTURE_KEYS.UI_VIRTUE_YI,
+  li: TEXTURE_KEYS.UI_VIRTUE_LI,
+  zhi: TEXTURE_KEYS.UI_VIRTUE_ZHI,
+  xin: TEXTURE_KEYS.UI_VIRTUE_XIN,
+};
 
 interface InteractableEntity {
   readonly id: string;
@@ -228,9 +272,40 @@ export class IslandScene extends Phaser.Scene {
   };
   private shiftKey!: Phaser.Input.Keyboard.Key;
   private interactKeys: Phaser.Input.Keyboard.Key[] = [];
+  private digitKeys: Phaser.Input.Keyboard.Key[] = [];
   private escapeKey!: Phaser.Input.Keyboard.Key;
   private muteKey!: Phaser.Input.Keyboard.Key;
   private formToggleKey!: Phaser.Input.Keyboard.Key;
+
+  private storyNpcRuntimes: Partial<Record<StoryNpcId, StoryNpcRuntime>> = {};
+  private rivalNatanIntroExited = false;
+  private rivalGateConfrontationCooldownUntil = 0;
+
+  // Pertanyaan Sikap Moral Modal UI (Hanya di Master Ardo — tanpa hadiah Wu Chang)
+  private moralContainer!: Phaser.GameObjects.Container;
+  private moralSelectedIndex: 0 | 1 = 0;
+  private moralSolved = false;
+  private moralPortrait!: Phaser.GameObjects.Image;
+  private moralHeaderText!: Phaser.GameObjects.Text;
+  private moralSituationText!: Phaser.GameObjects.Text;
+  private moralOptionBgs: Phaser.GameObjects.Rectangle[] = [];
+  private moralOptionTexts: Phaser.GameObjects.Text[] = [];
+  private moralFeedbackBox!: Phaser.GameObjects.Rectangle;
+  private moralFeedbackText!: Phaser.GameObjects.Text;
+  private moralContinueBg!: Phaser.GameObjects.Rectangle;
+  private moralContinueText!: Phaser.GameObjects.Text;
+
+  // Kartu Kebajikan Wu Chang Pop-up UI
+  private virtueCardContainer!: Phaser.GameObjects.Container;
+  private virtueCardQueue: VirtueId[] = [];
+  private afterVirtueCardsCallback: (() => void) | null = null;
+  private virtueCardMedallion!: Phaser.GameObjects.Image;
+  private virtueCardHanzi!: Phaser.GameObjects.Text;
+  private virtueCardTitle!: Phaser.GameObjects.Text;
+  private virtueCardSubtitle!: Phaser.GameObjects.Text;
+  private virtueCardMeaning!: Phaser.GameObjects.Text;
+  private virtueCardExample!: Phaser.GameObjects.Text;
+  private virtueCardProgressText!: Phaser.GameObjects.Text;
 
   private uiMode: ActiveUiMode = 'none';
   private uiCooldownUntil = 0;
@@ -290,7 +365,11 @@ export class IslandScene extends Phaser.Scene {
   }
 
   public init(data?: IslandSceneData): void {
-    this.initData = data ?? {};
+    this.initData = data ? { ...data } : {};
+    // Bersihkan Phaser settings.data segera setelah dibaca agar koordinat/flag lama tidak bocor saat restart
+    if (this.sys?.settings) {
+      this.sys.settings.data = {};
+    }
     this.worldWidth = ISLAND_MAP_COLS * TILE_SIZE;
     this.worldHeight = ISLAND_MAP_HEIGHT_TILES * TILE_SIZE;
     this.playerForm = 'koi';
@@ -317,6 +396,14 @@ export class IslandScene extends Phaser.Scene {
     this.fastTravelSelectedIndex = 0;
     this.fastTravelRows = [];
     this.fastTravelDestinations = [];
+    this.storyNpcRuntimes = {};
+    this.rivalNatanIntroExited = false;
+    this.rivalGateConfrontationCooldownUntil = 0;
+    this.moralOptionBgs = [];
+    this.moralOptionTexts = [];
+    this.moralSolved = false;
+    this.virtueCardQueue = [];
+    this.afterVirtueCardsCallback = null;
   }
 
   public create(): void {
@@ -330,6 +417,7 @@ export class IslandScene extends Phaser.Scene {
     this.createDragonGate();
     this.placeLandmarkSigns();
     this.createNpcs();
+    this.createStoryNpcs();
     this.createResidentNpcs();
     this.createInteractiveSteles();
     this.createDirectionSignposts();
@@ -368,6 +456,8 @@ export class IslandScene extends Phaser.Scene {
 
     this.setupInputs();
     this.createDialogueUi();
+    this.createMoralChoiceUi();
+    this.createVirtueCardUi();
     this.createPixiuShopUi();
     this.createBaizeEncyclopediaUi();
     this.createFastTravelUi();
@@ -439,6 +529,7 @@ export class IslandScene extends Phaser.Scene {
       TILE_SIZE,
     );
     this.currentRegionId = initialRegion;
+    this.registry.set(REGISTRY_KEYS.ACTIVE_REGION, initialRegion);
     getProgressStore(this).markRegionVisited(initialRegion);
     this.atmosphere = new IslandAtmosphereController(this, initialRegion);
     getAudioManager(this).playRegionBgm(initialRegion);
@@ -449,18 +540,23 @@ export class IslandScene extends Phaser.Scene {
     this.game.events.on(GAME_EVENTS.PLAYER_FORM_CHANGED, onFormChanged, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(GAME_EVENTS.PLAYER_FORM_CHANGED, onFormChanged, this);
+      this.setModalHudHidden(false);
     });
 
-    // Sync HUD immediately after launch & trigger virtue celebration if just earned
-    this.time.delayedCall(60, () => {
+    // Sync HUD setelah launch & tampilkan Kartu Kebajikan HANYA jika baru menyelesaikan mini-game.
+    // Auto-trigger dialog awal Wilayah 1 dimatikan agar Xiao Li spawn bebas dan bisa melihat Master Eben & Rival Natan.
+    this.time.delayedCall(80, () => {
       this.game.events.emit(GAME_EVENTS.PROGRESS_UPDATED);
       this.emitRegionChanged(initialRegion, null, true);
       this.emitPlayerPosition(true);
-      if (this.initData.newlyEarnedVirtue) {
-        this.game.events.emit(
-          GAME_EVENTS.VIRTUE_EARNED,
-          this.initData.newlyEarnedVirtue,
-        );
+
+      const earnedVirtue = this.initData.newlyEarnedVirtue ?? null;
+
+      if (earnedVirtue) {
+        this.showVirtueCards([earnedVirtue], () => {
+          this.game.events.emit(GAME_EVENTS.VIRTUE_EARNED, earnedVirtue);
+          this.syncStoryNpcStates();
+        });
       } else if (this.initData.newlyEarnedBonusBadge) {
         this.game.events.emit(
           GAME_EVENTS.BONUS_BADGE_EARNED,
@@ -489,6 +585,10 @@ export class IslandScene extends Phaser.Scene {
       const allowConfirm = time >= this.uiCooldownUntil;
       if (this.uiMode === 'dialogue') {
         this.handleDialogueKeyboard(allowConfirm);
+      } else if (this.uiMode === 'moral_choice') {
+        this.handleMoralChoiceKeyboard(allowConfirm);
+      } else if (this.uiMode === 'virtue_card') {
+        this.handleVirtueCardKeyboard(allowConfirm);
       } else if (this.uiMode === 'shop') {
         this.handleShopKeyboard();
       } else if (this.uiMode === 'encyclopedia') {
@@ -502,7 +602,7 @@ export class IslandScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.escapeKey)) {
       getAudioManager(this).playSfx('menu_click');
       this.scene.stop(SCENE_KEYS.HUD);
-      this.scene.start(SCENE_KEYS.MENU);
+      this.scene.start(SCENE_KEYS.MENU, { resetDone: false });
       return;
     }
 
@@ -1267,6 +1367,332 @@ export class IslandScene extends Phaser.Scene {
     }
   }
 
+  private getStoryNpcVisuals(id: StoryNpcId): {
+    readonly sheetKey: string;
+    readonly portraitKey: string;
+    readonly idleAnim: string;
+    readonly nametag: string;
+    readonly interactPrompt: string;
+  } {
+    switch (id) {
+      case 'master_eben':
+        return {
+          sheetKey: SHEET_KEYS.MASTER_EBEN,
+          portraitKey: TEXTURE_KEYS.MASTER_EBEN,
+          idleAnim: ANIM_KEYS.MASTER_EBEN_IDLE,
+          nametag: ID_TEXT.story.masters.master_eben.nametag,
+          interactPrompt: ID_TEXT.story.masters.master_eben.interactPrompt,
+        };
+      case 'master_nanda':
+        return {
+          sheetKey: SHEET_KEYS.MASTER_NANDA,
+          portraitKey: TEXTURE_KEYS.MASTER_NANDA,
+          idleAnim: ANIM_KEYS.MASTER_NANDA_IDLE,
+          nametag: ID_TEXT.story.masters.master_nanda.nametag,
+          interactPrompt: ID_TEXT.story.masters.master_nanda.interactPrompt,
+        };
+      case 'master_ardo':
+        return {
+          sheetKey: SHEET_KEYS.MASTER_ARDO,
+          portraitKey: TEXTURE_KEYS.MASTER_ARDO,
+          idleAnim: ANIM_KEYS.MASTER_ARDO_IDLE,
+          nametag: ID_TEXT.story.masters.master_ardo.nametag,
+          interactPrompt: ID_TEXT.story.masters.master_ardo.interactPrompt,
+        };
+      case 'rival_natan_intro':
+        return {
+          sheetKey: SHEET_KEYS.RIVAL_NATAN,
+          portraitKey: TEXTURE_KEYS.RIVAL_NATAN,
+          idleAnim: ANIM_KEYS.RIVAL_NATAN_IDLE,
+          nametag: ID_TEXT.story.rivalNatanGate.nametag,
+          interactPrompt: ID_TEXT.story.wilayah1IntroPrompt,
+        };
+      case 'rival_natan_gate':
+        return {
+          sheetKey: SHEET_KEYS.RIVAL_NATAN,
+          portraitKey: TEXTURE_KEYS.RIVAL_NATAN,
+          idleAnim: ANIM_KEYS.RIVAL_NATAN_IDLE,
+          nametag: ID_TEXT.story.rivalNatanGate.nametag,
+          interactPrompt: ID_TEXT.story.rivalNatanGate.interactPrompt,
+        };
+    }
+  }
+
+  private createStoryNpcs(): void {
+    const store = getProgressStore(this);
+    const introAlreadyDone = store.hasCompletedStoryStep('wilayah1_intro');
+    const quizInterceptActive =
+      store.isDragonGateUnlocked() && !store.hasCompletedStoryStep('dragon_gate_quiz');
+
+    for (const def of STORY_NPCS) {
+      if (def.id === 'rival_natan_intro' && introAlreadyDone) {
+        continue;
+      }
+
+      const activeTile =
+        def.id === 'rival_natan_gate' && quizInterceptActive && def.interceptTile
+          ? def.interceptTile
+          : def.tile;
+
+      const x = activeTile.col * TILE_SIZE + TILE_SIZE / 2;
+      const y = activeTile.row * TILE_SIZE + TILE_SIZE / 2;
+      const visuals = this.getStoryNpcVisuals(def.id);
+
+      const halo = this.addInteractiveHalo(x, y, def.accentColor, 34);
+
+      const isSolid = def.id !== 'rival_natan_intro' && def.id !== 'rival_natan_gate';
+      const sprite = isSolid
+        ? this.physics.add
+            .sprite(x, y, visuals.sheetKey, 0)
+            .setImmovable(true)
+            .setDepth(computeYSortDepth(y + 12))
+        : this.add
+            .sprite(x, y, visuals.sheetKey, 0)
+            .setDepth(computeYSortDepth(y + 12));
+
+      if (this.anims.exists(visuals.idleAnim)) {
+        sprite.play(visuals.idleAnim);
+      }
+      if (isSolid && sprite.body) {
+        (sprite.body as Phaser.Physics.Arcade.Body).setSize(22, 18);
+        (sprite.body as Phaser.Physics.Arcade.Body).setOffset(5, 10);
+      }
+      sprite.setInteractive({ useHandCursor: true });
+
+      // Floating nametag WAJIB tampil jelas di atas kepala masing-masing sprite anggota kelompok
+      const nametag = this.add
+        .text(x, y - 26, visuals.nametag, {
+          fontFamily: 'monospace',
+          fontSize: '9.5px',
+          fontStyle: 'bold',
+          color: def.nametagTextHex,
+          backgroundColor: def.nametagBgHex,
+          padding: { x: 5, y: 2 },
+        })
+        .setOrigin(0.5)
+        .setDepth(2045);
+
+      let statusMarker: Phaser.GameObjects.Image | null = null;
+      if (def.id === 'master_eben') {
+        // Tanda '!' hanya muncul sebelum adegan intro Wilayah 1 bersama Rival Natan dipicu
+        statusMarker = this.addFloatingMarker(x, y - 42, TEXTURE_KEYS.EXCLAIM);
+        statusMarker.setVisible(!introAlreadyDone);
+      } else if (def.id === 'master_ardo') {
+        const done = store.hasCompletedStoryStep(MASTER_ARDO_MORAL_SPEC.dilemmaId);
+        statusMarker = this.addFloatingMarker(
+          x,
+          y - 42,
+          done ? TEXTURE_KEYS.ICON_STAR_DONE : TEXTURE_KEYS.EXCLAIM,
+        );
+      } else if (def.id === 'rival_natan_gate') {
+        const passed = store.hasCompletedStoryStep('dragon_gate_quiz');
+        statusMarker = this.addFloatingMarker(
+          x,
+          y - 42,
+          passed ? TEXTURE_KEYS.ICON_STAR_DONE : TEXTURE_KEYS.EXCLAIM,
+        );
+        statusMarker.setVisible(quizInterceptActive || !passed);
+      }
+
+      this.storyNpcRuntimes[def.id] = {
+        def,
+        sprite,
+        nametag,
+        halo,
+        statusMarker,
+      };
+
+      const entity: InteractableEntity = {
+        id: `story_${def.id}`,
+        sprite,
+        solid: isSolid,
+        promptText: visuals.interactPrompt,
+        promptOffsetY: -56,
+        onInteract: () => this.interactWithStoryNpc(def.id),
+      };
+
+      sprite.on('pointerdown', () => {
+        if (this.uiMode === 'none' && this.isNearSprite(sprite)) {
+          entity.onInteract();
+        }
+      });
+
+      this.interactables.push(entity);
+    }
+  }
+
+  private syncStoryNpcStates(): void {
+    const store = getProgressStore(this);
+    const ebenRuntime = this.storyNpcRuntimes.master_eben;
+    if (ebenRuntime?.statusMarker) {
+      ebenRuntime.statusMarker.setVisible(!store.hasCompletedStoryStep('wilayah1_intro'));
+    }
+
+    const ardoRuntime = this.storyNpcRuntimes.master_ardo;
+    if (ardoRuntime?.statusMarker) {
+      const done = store.hasCompletedStoryStep(MASTER_ARDO_MORAL_SPEC.dilemmaId);
+      ardoRuntime.statusMarker.setTexture(
+        done ? TEXTURE_KEYS.ICON_STAR_DONE : TEXTURE_KEYS.EXCLAIM,
+      );
+    }
+
+    const natanGate = this.storyNpcRuntimes.rival_natan_gate;
+    if (natanGate) {
+      const quizInterceptActive =
+        store.isDragonGateUnlocked() && !store.hasCompletedStoryStep('dragon_gate_quiz');
+      const targetTile =
+        quizInterceptActive && natanGate.def.interceptTile
+          ? natanGate.def.interceptTile
+          : natanGate.def.tile;
+      const nx = targetTile.col * TILE_SIZE + TILE_SIZE / 2;
+      const ny = targetTile.row * TILE_SIZE + TILE_SIZE / 2;
+      natanGate.sprite.setPosition(nx, ny).setDepth(computeYSortDepth(ny + 12));
+      natanGate.nametag.setPosition(nx, ny - 26);
+      natanGate.halo.setPosition(nx, ny + 10);
+      if (natanGate.statusMarker) {
+        this.tweens.killTweensOf(natanGate.statusMarker);
+        natanGate.statusMarker.setPosition(nx, ny - 42);
+        natanGate.statusMarker.setTexture(
+          store.hasCompletedStoryStep('dragon_gate_quiz')
+            ? TEXTURE_KEYS.ICON_STAR_DONE
+            : TEXTURE_KEYS.EXCLAIM,
+        );
+      }
+    }
+  }
+
+  private playWilayah1IntroCutscene(): void {
+    const store = getProgressStore(this);
+    const ebenText = ID_TEXT.story.masters.master_eben;
+    const ebenDef = STORY_NPCS.find((n) => n.id === 'master_eben');
+    const ebenAccentHex = ebenDef?.accentHex ?? '#6ee7b7';
+    const ebenBorderColor = ebenDef?.accentColor ?? 0x34d399;
+
+    const beats: ScriptedDialogueBeat[] = ID_TEXT.story.wilayah1Intro.map((entry) => {
+      if (entry.speakerKey === 'kongzi') {
+        return {
+          speakerName: entry.speakerName,
+          portraitKey: TEXTURE_KEYS.KONGZI_SILHOUETTE,
+          accentHex: '#fde68a',
+          borderColor: NAGA_PALETTE.goldAccent,
+          line: entry.line,
+        };
+      }
+      if (entry.speakerKey === 'master_eben') {
+        return {
+          speakerName: entry.speakerName,
+          portraitKey: TEXTURE_KEYS.MASTER_EBEN,
+          accentHex: ebenAccentHex,
+          borderColor: ebenBorderColor,
+          line: entry.line,
+        };
+      }
+      return {
+        speakerName: entry.speakerName,
+        portraitKey: TEXTURE_KEYS.RIVAL_NATAN,
+        accentHex: '#fca5a5',
+        borderColor: 0xef4444,
+        line: entry.line,
+        onEnter: entry.triggerNatanExit
+          ? () => this.playRivalNatanWilayah1Exit()
+          : undefined,
+      };
+    });
+
+    // Sambung otomatis: segera setelah Rival Natan pergi menuju Gerbang Naga,
+    // Master Eben langsung melanjutkan dialog pengarahan pribadi kepada Xiao Li
+    // (menyambut, menjelaskan misi 5 Kebajikan Wu Chang, dan lokasi arena mini-game).
+    for (const line of ebenText.conversationLines) {
+      beats.push({
+        speakerName: ebenText.speakerHeader,
+        portraitKey: TEXTURE_KEYS.MASTER_EBEN,
+        accentHex: ebenAccentHex,
+        borderColor: ebenBorderColor,
+        line,
+      });
+    }
+
+    // Jika pemain sempat mengumpulkan kebajikan sebelum memicu adegan intro Wilayah 1,
+    // tampilkan pula progres dinamis Wu Chang aktual di akhir pengarahan.
+    const unlockedCount = store.getVirtueCount();
+    if (unlockedCount > 0) {
+      const miniGameDone = hasCompletedMasterMiniGame(
+        'master_eben',
+        store.getCompletedMiniGames(),
+      );
+      const dynamicFollowUp = formatMasterDynamicLines({
+        masterId: 'master_eben',
+        unlockedCount,
+        totalVirtues: VIRTUE_ORDER.length,
+        hasWonRegionMiniGame: miniGameDone,
+      });
+      for (const line of dynamicFollowUp) {
+        beats.push({
+          speakerName: ebenText.speakerHeader,
+          portraitKey: TEXTURE_KEYS.MASTER_EBEN,
+          accentHex: ebenAccentHex,
+          borderColor: ebenBorderColor,
+          line,
+        });
+      }
+    }
+
+    this.openDialogueSequence(beats, () => {
+      this.playRivalNatanWilayah1Exit();
+      store.markStoryStepCompleted('wilayah1_intro');
+      this.syncStoryNpcStates();
+    });
+  }
+
+  private playRivalNatanWilayah1Exit(): void {
+    if (this.rivalNatanIntroExited) {
+      return;
+    }
+    this.rivalNatanIntroExited = true;
+    getProgressStore(this).markStoryStepCompleted('wilayah1_intro');
+    this.interactables = this.interactables.filter(
+      (entity) => entity.id !== 'story_rival_natan_intro',
+    );
+    const natan = this.storyNpcRuntimes.rival_natan_intro;
+    if (!natan) {
+      this.syncStoryNpcStates();
+      return;
+    }
+    getAudioManager(this).playSfx('dash');
+    const exitX = 16 * TILE_SIZE + TILE_SIZE / 2;
+    const exitY = 11 * TILE_SIZE + TILE_SIZE / 2;
+
+    this.tweens.add({
+      targets: natan.sprite,
+      x: exitX,
+      y: exitY,
+      alpha: 0,
+      duration: 680,
+      ease: 'Cubic.easeIn',
+      onComplete: () => natan.sprite.destroy(),
+    });
+    this.tweens.add({
+      targets: natan.nametag,
+      x: exitX,
+      y: exitY - 26,
+      alpha: 0,
+      duration: 680,
+      ease: 'Cubic.easeIn',
+      onComplete: () => natan.nametag.destroy(),
+    });
+    this.tweens.add({
+      targets: natan.halo,
+      x: exitX,
+      y: exitY + 10,
+      alpha: 0,
+      duration: 500,
+      ease: 'Quad.easeIn',
+      onComplete: () => natan.halo.destroy(),
+    });
+    delete this.storyNpcRuntimes.rival_natan_intro;
+    this.syncStoryNpcStates();
+  }
+
   private getResidentTextureKey(regionId: RegionId): string {
     switch (regionId) {
       case 'naga':
@@ -1957,8 +2383,13 @@ export class IslandScene extends Phaser.Scene {
   private createPlayer(): void {
     const defaultX = PLAYER_SPAWN_TILE.col * TILE_SIZE + TILE_SIZE / 2;
     const defaultY = PLAYER_SPAWN_TILE.row * TILE_SIZE + TILE_SIZE / 2;
-    const spawnX = this.initData.playerX ?? defaultX;
-    const spawnY = this.initData.playerY ?? defaultY;
+    const hasValidCustomSpawn =
+      typeof this.initData.playerX === 'number' &&
+      Number.isFinite(this.initData.playerX) &&
+      typeof this.initData.playerY === 'number' &&
+      Number.isFinite(this.initData.playerY);
+    const spawnX = hasValidCustomSpawn ? (this.initData.playerX as number) : defaultX;
+    const spawnY = hasValidCustomSpawn ? (this.initData.playerY as number) : defaultY;
     const activeForm = getProgressStore(this).getActiveForm();
     const initialSheet =
       activeForm === 'dragon' ? SHEET_KEYS.XIAO_LI_DRAGON : SHEET_KEYS.XIAO_LI_KOI;
@@ -2001,6 +2432,10 @@ export class IslandScene extends Phaser.Scene {
       keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
       keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E),
       keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER),
+    ];
+    this.digitKeys = [
+      keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
+      keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
     ];
     this.escapeKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
     this.muteKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M);
@@ -2210,6 +2645,7 @@ export class IslandScene extends Phaser.Scene {
 
     if (transition.changed) {
       this.currentRegionId = transition.to;
+      this.registry.set(REGISTRY_KEYS.ACTIVE_REGION, transition.to);
       const { added } = getProgressStore(this).markRegionVisited(transition.to);
       if (added) {
         this.game.events.emit(GAME_EVENTS.PROGRESS_UPDATED);
@@ -2264,9 +2700,27 @@ export class IslandScene extends Phaser.Scene {
   }
 
   private updateDragonGateEntry(): void {
+    const store = getProgressStore(this);
     const col = Math.floor(this.player.x / TILE_SIZE);
     const row = Math.floor(this.player.y / TILE_SIZE);
     const inThreshold = isDragonGateThresholdTile(col, row);
+    const inNatanInterceptZone = row <= 4 && col >= 46 && col <= 48;
+
+    // Saat Wu Chang 5/5 & Kuis Gerbang Naga belum lulus, Rival Natan mengadang di depan Gerbang Naga!
+    if (
+      store.isDragonGateUnlocked() &&
+      !store.hasCompletedStoryStep('dragon_gate_quiz')
+    ) {
+      if (
+        (inThreshold || inNatanInterceptZone) &&
+        this.time.now >= this.rivalGateConfrontationCooldownUntil
+      ) {
+        this.rivalGateConfrontationCooldownUntil = this.time.now + 2600;
+        this.dragonGateAutoTriggerReady = false;
+        this.openRivalNatanGateDialogue();
+      }
+      return;
+    }
 
     if (!inThreshold) {
       if (row >= 5) {
@@ -2278,7 +2732,7 @@ export class IslandScene extends Phaser.Scene {
     if (!this.dragonGateAutoTriggerReady) {
       return;
     }
-    if (!getProgressStore(this).isDragonGateUnlocked()) {
+    if (!store.isDragonGateUnlocked()) {
       return;
     }
     this.dragonGateAutoTriggerReady = false;
@@ -2541,28 +2995,28 @@ export class IslandScene extends Phaser.Scene {
       .setOrigin(1, 0.5);
 
     // Optional 2-choice buttons shown on final dialogue line when choices != null
-    const choiceY = boxY + 33;
+    const choiceY = boxY + 34;
     this.acceptBtnBg = this.add
-      .rectangle(boxX - 28, choiceY, 154, 24, 0x26896d)
+      .rectangle(boxX - 58, choiceY, 206, 24, 0x26896d)
       .setStrokeStyle(2, NAGA_PALETTE.goldAccent)
       .setInteractive({ useHandCursor: true });
     this.acceptBtnText = this.add
-      .text(boxX - 28, choiceY, ID_TEXT.island.acceptChallenge, {
+      .text(boxX - 58, choiceY, ID_TEXT.island.acceptChallenge, {
         fontFamily: 'monospace',
-        fontSize: '11px',
+        fontSize: '10px',
         fontStyle: 'bold',
         color: '#ffffff',
       })
       .setOrigin(0.5);
 
     this.declineBtnBg = this.add
-      .rectangle(boxX + 146, choiceY, 118, 24, 0x1d3b42)
+      .rectangle(boxX + 162, choiceY, 198, 24, 0x1d3b42)
       .setStrokeStyle(1, 0x4b7780)
       .setInteractive({ useHandCursor: true });
     this.declineBtnText = this.add
-      .text(boxX + 146, choiceY, ID_TEXT.island.declineChallenge, {
+      .text(boxX + 162, choiceY, ID_TEXT.island.declineChallenge, {
         fontFamily: 'monospace',
-        fontSize: '11px',
+        fontSize: '10px',
         color: NAGA_PALETTE.mutedText,
       })
       .setOrigin(0.5);
@@ -2614,6 +3068,7 @@ export class IslandScene extends Phaser.Scene {
     borderColor: number;
     lines: readonly string[];
     choices?: DialogueChoices | null;
+    lastLineHint?: string;
     onClose?: () => void;
   }): void {
     this.uiMode = 'dialogue';
@@ -2627,15 +3082,53 @@ export class IslandScene extends Phaser.Scene {
       lineIndex: 0,
       selectedChoice: 0,
       choices: config.choices ?? null,
+      lastLineHint: config.lastLineHint,
       onClose: config.onClose,
     };
 
     this.interactPrompt.setVisible(false);
+    this.moralContainer.setVisible(false);
+    this.virtueCardContainer.setVisible(false);
     this.shopContainer.setVisible(false);
     this.encyclopediaContainer.setVisible(false);
     this.fastTravelContainer.setVisible(false);
     this.dialogueContainer.setVisible(true);
     getAudioManager(this).playSfx('dialogue_blip');
+    this.renderDialogue();
+  }
+
+  private openDialogueSequence(
+    beats: readonly ScriptedDialogueBeat[],
+    onClose?: () => void,
+  ): void {
+    const first = beats[0];
+    if (!first) {
+      return;
+    }
+    this.uiMode = 'dialogue';
+    this.uiCooldownUntil = this.time.now + 120;
+    this.dialogueState = {
+      speakerName: first.speakerName,
+      portraitKey: first.portraitKey,
+      accentHex: first.accentHex,
+      borderColor: first.borderColor,
+      lines: beats.map((b) => b.line),
+      beats,
+      lineIndex: 0,
+      selectedChoice: 0,
+      choices: null,
+      onClose,
+    };
+
+    this.interactPrompt.setVisible(false);
+    this.moralContainer.setVisible(false);
+    this.virtueCardContainer.setVisible(false);
+    this.shopContainer.setVisible(false);
+    this.encyclopediaContainer.setVisible(false);
+    this.fastTravelContainer.setVisible(false);
+    this.dialogueContainer.setVisible(true);
+    getAudioManager(this).playSfx('dialogue_blip');
+    first.onEnter?.();
     this.renderDialogue();
   }
 
@@ -2658,14 +3151,21 @@ export class IslandScene extends Phaser.Scene {
   }
 
   private renderDialogue(): void {
-    this.dialogueBg.setStrokeStyle(2, this.dialogueState.borderColor);
-    this.dialoguePortraitFrame.setStrokeStyle(1.5, this.dialogueState.borderColor);
-    this.dialoguePortrait.setTexture(this.dialogueState.portraitKey);
-    this.dialogueSpeakerText
-      .setText(this.dialogueState.speakerName)
-      .setColor(this.dialogueState.accentHex);
+    const activeBeat = this.dialogueState.beats?.[this.dialogueState.lineIndex];
+    const speakerName = activeBeat?.speakerName ?? this.dialogueState.speakerName;
+    const portraitKey = activeBeat?.portraitKey ?? this.dialogueState.portraitKey;
+    const accentHex = activeBeat?.accentHex ?? this.dialogueState.accentHex;
+    const borderColor = activeBeat?.borderColor ?? this.dialogueState.borderColor;
 
-    const text = this.dialogueState.lines[this.dialogueState.lineIndex] ?? '';
+    this.dialogueBg.setStrokeStyle(2, borderColor);
+    this.dialoguePortraitFrame.setStrokeStyle(1.5, borderColor);
+    this.dialoguePortrait
+      .setTexture(portraitKey)
+      .setScale(portraitKey === TEXTURE_KEYS.KONGZI_SILHOUETTE ? 1.0 : 1.25);
+    this.dialogueSpeakerText.setText(speakerName).setColor(accentHex);
+
+    const text =
+      activeBeat?.line ?? this.dialogueState.lines[this.dialogueState.lineIndex] ?? '';
     this.dialogueBodyText.setText(text);
 
     const onLast = this.isOnLastDialogueLine();
@@ -2700,7 +3200,7 @@ export class IslandScene extends Phaser.Scene {
       this.dialogueHintText.setVisible(true);
       this.dialogueHintText.setText(
         onLast
-          ? ID_TEXT.island.dialogueCloseHint
+          ? (this.dialogueState.lastLineHint ?? ID_TEXT.island.dialogueCloseHint)
           : ID_TEXT.island.dialogueAdvanceHint,
       );
     }
@@ -2754,8 +3254,759 @@ export class IslandScene extends Phaser.Scene {
     if (this.dialogueState.lineIndex < this.dialogueState.lines.length - 1) {
       this.dialogueState.lineIndex += 1;
       getAudioManager(this).playSfx('dialogue_blip');
+      const activeBeat = this.dialogueState.beats?.[this.dialogueState.lineIndex];
+      activeBeat?.onEnter?.();
       this.renderDialogue();
     }
+  }
+
+  // =========================================================================
+  // Modal Layer Helper — Pastikan modal selalu di lapisan PALING ATAS di atas HUD
+  // =========================================================================
+
+  private setModalHudHidden(hidden: boolean): void {
+    if (!this.scene.isActive(SCENE_KEYS.HUD)) {
+      return;
+    }
+    if (hidden) {
+      this.scene.setVisible(false, SCENE_KEYS.HUD);
+      this.scene.bringToTop(SCENE_KEYS.ISLAND);
+    } else {
+      this.scene.setVisible(true, SCENE_KEYS.HUD);
+      this.scene.bringToTop(SCENE_KEYS.HUD);
+    }
+  }
+
+  // =========================================================================
+  // Moral Dilemma Modal UI (2 Opsi Pilihan Sikap Wu Chang — Tanpa Game Over)
+  // =========================================================================
+
+  private createMoralChoiceUi(): void {
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+    const panelW = 548;
+    const panelH = 292;
+    const leftEdge = cx - panelW / 2;
+    const topEdge = cy - panelH / 2;
+
+    const elements: Phaser.GameObjects.GameObject[] = [];
+
+    const dimmer = this.add
+      .rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x050b10, 0.8)
+      .setInteractive();
+    const frame = createPixelPanelGraphics(this, cx, cy, panelW, panelH, 'scroll', {
+      alpha: 0.99,
+      withRollers: true,
+      withShadow: true,
+    });
+    elements.push(dimmer, frame);
+
+    const portraitBg = this.add
+      .rectangle(leftEdge + 38, topEdge + 46, 46, 46, 0x16333c)
+      .setStrokeStyle(1.5, NAGA_PALETTE.goldAccent);
+    this.moralPortrait = this.add
+      .image(leftEdge + 38, topEdge + 46, TEXTURE_KEYS.MASTER_ARDO)
+      .setScale(1.15);
+
+    const badge = this.add.text(leftEdge + 72, topEdge + 13, ID_TEXT.story.moralUi.badge, {
+      fontFamily: 'monospace',
+      fontSize: '8.5px',
+      fontStyle: 'bold',
+      color: '#5eead4',
+    });
+    this.moralHeaderText = this.add.text(leftEdge + 72, topEdge + 26, '', {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#fef08a',
+      wordWrap: { width: 454 },
+    });
+    this.moralSituationText = this.add.text(leftEdge + 72, topEdge + 44, '', {
+      fontFamily: 'monospace',
+      fontSize: '9px',
+      color: '#fffbeb',
+      wordWrap: { width: 454 },
+      lineSpacing: 2.5,
+    });
+    elements.push(
+      portraitBg,
+      this.moralPortrait,
+      badge,
+      this.moralHeaderText,
+      this.moralSituationText,
+    );
+
+    // 2 clickable wide option buttons with generous safe margins
+    this.moralOptionBgs = [];
+    this.moralOptionTexts = [];
+    for (let idx = 0; idx < 2; idx += 1) {
+      const optY = topEdge + 118 + idx * 46;
+      const optBg = this.add
+        .rectangle(cx, optY, panelW - 36, 40, 0x16323d, 0.97)
+        .setStrokeStyle(1.5, 0x4b7780)
+        .setInteractive({ useHandCursor: true });
+      const optTxt = this.add
+        .text(leftEdge + 28, optY, '', {
+          fontFamily: 'monospace',
+          fontSize: '9px',
+          fontStyle: 'bold',
+          color: '#f8fafc',
+          wordWrap: { width: panelW - 56 },
+          lineSpacing: 2,
+        })
+        .setOrigin(0, 0.5);
+
+      const optionIdx = idx as 0 | 1;
+      optBg.on('pointerover', () => {
+        if (this.uiMode !== 'moral_choice' || this.moralSolved) {
+          return;
+        }
+        this.moralSelectedIndex = optionIdx;
+        this.renderMoralChoiceUi();
+      });
+      optBg.on('pointerdown', () => {
+        if (this.uiMode !== 'moral_choice' || this.moralSolved) {
+          return;
+        }
+        this.selectMoralOption(optionIdx);
+      });
+
+      this.moralOptionBgs.push(optBg);
+      this.moralOptionTexts.push(optTxt);
+      elements.push(optBg, optTxt);
+    }
+
+    // Feedback / Reflection banner box
+    this.moralFeedbackBox = this.add
+      .rectangle(cx, topEdge + 220, panelW - 36, 58, 0x0f2029, 0.98)
+      .setStrokeStyle(1.5, 0x35b89a);
+    this.moralFeedbackText = this.add
+      .text(leftEdge + 28, topEdge + 220, ID_TEXT.story.moralUi.chooseHint, {
+        fontFamily: 'monospace',
+        fontSize: '8.5px',
+        color: '#9bc4b8',
+        wordWrap: { width: panelW - 56 },
+        lineSpacing: 2,
+      })
+      .setOrigin(0, 0.5);
+
+    this.moralContinueBg = this.add
+      .rectangle(cx, topEdge + panelH - 22, 232, 24, 0x26896d)
+      .setStrokeStyle(2, 0xfef08a)
+      .setInteractive({ useHandCursor: true })
+      .setVisible(false);
+    this.moralContinueText = this.add
+      .text(cx, topEdge + panelH - 22, ID_TEXT.story.moralUi.praiseContinueButton, {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+      })
+      .setOrigin(0.5)
+      .setVisible(false);
+
+    this.moralContinueBg.on('pointerdown', () => {
+      if (this.uiMode === 'moral_choice' && this.moralSolved) {
+        this.completeMoralChoice();
+      }
+    });
+
+    elements.push(
+      this.moralFeedbackBox,
+      this.moralFeedbackText,
+      this.moralContinueBg,
+      this.moralContinueText,
+    );
+
+    this.moralContainer = this.add
+      .container(0, 0, elements)
+      .setScrollFactor(0)
+      .setDepth(9000)
+      .setVisible(false);
+  }
+
+  private openMoralChoiceModal(): void {
+    const masterText = ID_TEXT.story.masters.master_ardo;
+    const visuals = this.getStoryNpcVisuals('master_ardo');
+
+    this.uiMode = 'moral_choice';
+    this.uiCooldownUntil = this.time.now + 150;
+    this.moralSelectedIndex = 0;
+    this.moralSolved = false;
+
+    this.interactPrompt.setVisible(false);
+    this.dialogueContainer.setVisible(false);
+    this.virtueCardContainer.setVisible(false);
+    this.shopContainer.setVisible(false);
+    this.encyclopediaContainer.setVisible(false);
+    this.fastTravelContainer.setVisible(false);
+    this.setModalHudHidden(true);
+
+    this.moralPortrait.setTexture(visuals.portraitKey);
+    this.moralHeaderText.setText(masterText.moralTitle);
+    this.moralSituationText.setText(masterText.moralSituation);
+    this.moralOptionTexts[0].setText(masterText.moralOptions[0].label);
+    this.moralOptionTexts[1].setText(masterText.moralOptions[1].label);
+    this.moralFeedbackBox
+      .setFillStyle(0x0f2029, 0.98)
+      .setStrokeStyle(1.5, 0x35b89a);
+    this.moralFeedbackText
+      .setText(ID_TEXT.story.moralUi.chooseHint)
+      .setColor('#9bc4b8');
+    this.moralContinueBg.setVisible(false);
+    this.moralContinueText.setVisible(false);
+
+    this.moralContainer.setVisible(true);
+    getAudioManager(this).playSfx('dialogue_blip');
+    this.renderMoralChoiceUi();
+  }
+
+  private closeMoralChoiceModal(): void {
+    this.moralContainer.setVisible(false);
+    this.uiMode = 'none';
+    this.uiCooldownUntil = this.time.now + 140;
+    this.setModalHudHidden(false);
+  }
+
+  private renderMoralChoiceUi(): void {
+    for (let idx = 0; idx < 2; idx += 1) {
+      const bg = this.moralOptionBgs[idx];
+      const txt = this.moralOptionTexts[idx];
+      const selected = idx === this.moralSelectedIndex;
+      if (this.moralSolved) {
+        const isCorrect = idx === MASTER_ARDO_MORAL_SPEC.correctOptionIndex;
+        bg.setFillStyle(isCorrect ? 0x165344 : 0x1a202c, 0.97).setStrokeStyle(
+          isCorrect ? 2 : 1,
+          isCorrect ? 0x5eead4 : 0x334155,
+        );
+        txt.setColor(isCorrect ? '#ffffff' : '#64748b');
+      } else {
+        bg.setFillStyle(selected ? 0x204d5c : 0x142c36, 0.97).setStrokeStyle(
+          selected ? 2 : 1,
+          selected ? NAGA_PALETTE.goldAccent : 0x4b7780,
+        );
+        txt.setColor(selected ? '#fffbeb' : '#cbd5e1');
+      }
+    }
+  }
+
+  private selectMoralOption(choiceIndex: 0 | 1): void {
+    this.moralSelectedIndex = choiceIndex;
+    const masterText = ID_TEXT.story.masters.master_ardo;
+    const evalResult = evaluateMasterArdoMoralChoice(choiceIndex);
+    const audio = getAudioManager(this);
+
+    if (evalResult.isCorrect) {
+      // Menjawab benar hanya menampilkan pujian/refleksi ajaran TANPA membuka kebajikan Wu Chang apa pun
+      this.moralSolved = true;
+      audio.playSfx('win');
+      this.moralFeedbackBox
+        .setFillStyle(0x10382e, 0.98)
+        .setStrokeStyle(2, 0x5eead4);
+      this.moralFeedbackText
+        .setText(masterText.moralOptions[choiceIndex].feedback)
+        .setColor('#a7f3d0');
+      this.moralContinueBg.setVisible(true);
+      this.moralContinueText.setVisible(true);
+      this.uiCooldownUntil = this.time.now + 180;
+    } else {
+      // Tidak game over — berikan penjelasan reflektif singkat lalu beri kesempatan memilih kembali
+      audio.playSfx('lose');
+      this.moralFeedbackBox
+        .setFillStyle(0x3b1f16, 0.98)
+        .setStrokeStyle(2, 0xf59e0b);
+      this.moralFeedbackText
+        .setText(masterText.moralOptions[choiceIndex].feedback)
+        .setColor('#fde68a');
+      this.moralOptionBgs[choiceIndex]
+        .setFillStyle(0x4a2218, 0.97)
+        .setStrokeStyle(2, 0xf87171);
+      return;
+    }
+
+    this.renderMoralChoiceUi();
+  }
+
+  private completeMoralChoice(): void {
+    const store = getProgressStore(this);
+    store.markStoryStepCompleted(MASTER_ARDO_MORAL_SPEC.dilemmaId);
+
+    this.moralContainer.setVisible(false);
+    this.uiMode = 'none';
+    this.uiCooldownUntil = this.time.now + 160;
+    this.setModalHudHidden(false);
+
+    this.game.events.emit(GAME_EVENTS.PROGRESS_UPDATED);
+    this.syncStoryNpcStates();
+
+    // Tampilkan dialog pujian & refleksi ajaran saja (TANPA membuka Wu Chang / Kartu Kebajikan)
+    const masterText = ID_TEXT.story.masters.master_ardo;
+    const visuals = this.getStoryNpcVisuals('master_ardo');
+    const def = STORY_NPCS.find((n) => n.id === 'master_ardo');
+    const dynamicLines = formatMasterDynamicLines({
+      masterId: 'master_ardo',
+      unlockedCount: store.getVirtueCount(),
+      totalVirtues: VIRTUE_ORDER.length,
+      hasWonRegionMiniGame: hasCompletedMasterMiniGame(
+        'master_ardo',
+        store.getCompletedMiniGames(),
+      ),
+    });
+
+    this.openDialogue({
+      speakerName: masterText.speakerHeader,
+      portraitKey: visuals.portraitKey,
+      accentHex: def?.accentHex ?? NAGA_PALETTE.goldText,
+      borderColor: def?.accentColor ?? NAGA_PALETTE.goldAccent,
+      lines: [...masterText.postMoralPraiseLines, ...dynamicLines],
+    });
+  }
+
+  private handleMoralChoiceKeyboard(allowConfirm: boolean): void {
+    if (this.moralSolved) {
+      if (allowConfirm && (this.wasInteractJustPressed() || Phaser.Input.Keyboard.JustDown(this.escapeKey))) {
+        this.completeMoralChoice();
+      }
+      return;
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.escapeKey)) {
+      this.closeMoralChoiceModal();
+      return;
+    }
+
+    if (this.digitKeys[0] && Phaser.Input.Keyboard.JustDown(this.digitKeys[0])) {
+      this.selectMoralOption(0);
+      return;
+    }
+    if (this.digitKeys[1] && Phaser.Input.Keyboard.JustDown(this.digitKeys[1])) {
+      this.selectMoralOption(1);
+      return;
+    }
+
+    if (this.wasUpJustPressed() || this.wasDownJustPressed()) {
+      this.moralSelectedIndex = this.moralSelectedIndex === 0 ? 1 : 0;
+      getAudioManager(this).playSfx('menu_hover');
+      this.renderMoralChoiceUi();
+    } else if (allowConfirm && this.wasInteractJustPressed()) {
+      this.selectMoralOption(this.moralSelectedIndex);
+    }
+  }
+
+  // =========================================================================
+  // Pop-up "Kartu Kebajikan" Wu Chang (Ren, Yi, Li, Zhi, Xin)
+  // =========================================================================
+
+  private createVirtueCardUi(): void {
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+    const panelW = 516;
+    const panelH = 280;
+    const leftEdge = cx - panelW / 2;
+    const topEdge = cy - panelH / 2;
+
+    const elements: Phaser.GameObjects.GameObject[] = [];
+
+    const dimmer = this.add
+      .rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x050b10, 0.8)
+      .setInteractive();
+    const frame = createPixelPanelGraphics(this, cx, cy, panelW, panelH, 'gold', {
+      alpha: 0.99,
+      withRollers: true,
+      withShadow: true,
+    });
+    elements.push(dimmer, frame);
+
+    const header = this.add
+      .text(cx, topEdge + 18, ID_TEXT.virtueCards.headerBadge, {
+        fontFamily: 'monospace',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        stroke: '#2b1605',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5);
+
+    const medallionBox = this.add
+      .rectangle(leftEdge + 54, topEdge + 60, 60, 44, 0x162930, 0.96)
+      .setStrokeStyle(2, 0xf4c95d);
+    this.virtueCardMedallion = this.add
+      .image(leftEdge + 54, topEdge + 60, TEXTURE_KEYS.UI_VIRTUE_REN)
+      .setDisplaySize(48, 32);
+    this.virtueCardHanzi = this.add
+      .text(leftEdge + 54, topEdge + 60, '仁', {
+        fontFamily: 'monospace',
+        fontSize: '16px',
+        fontStyle: 'bold',
+        color: '#071a20',
+      })
+      .setOrigin(0.5);
+
+    this.virtueCardTitle = this.add.text(leftEdge + 94, topEdge + 40, '', {
+      fontFamily: 'monospace',
+      fontSize: '12.5px',
+      fontStyle: 'bold',
+      color: '#fffbeb',
+    });
+    this.virtueCardSubtitle = this.add.text(leftEdge + 94, topEdge + 59, '', {
+      fontFamily: 'monospace',
+      fontSize: '9.5px',
+      fontStyle: 'bold',
+      color: '#5eead4',
+    });
+
+    // Box 1: Arti asli dalam ajaran Khonghucu
+    const meaningBox = this.add
+      .rectangle(cx, topEdge + 126, panelW - 36, 70, 0x14222c, 0.97)
+      .setStrokeStyle(1.5, 0x35b89a);
+    const meaningHeading = this.add.text(
+      leftEdge + 28,
+      topEdge + 96,
+      ID_TEXT.virtueCards.meaningHeading,
+      {
+        fontFamily: 'monospace',
+        fontSize: '9.5px',
+        fontStyle: 'bold',
+        color: '#fde68a',
+      },
+    );
+    this.virtueCardMeaning = this.add.text(leftEdge + 28, topEdge + 110, '', {
+      fontFamily: 'monospace',
+      fontSize: '9px',
+      color: '#f8fafc',
+      wordWrap: { width: panelW - 56 },
+      lineSpacing: 2.5,
+    });
+
+    // Box 2: 1 contoh penerapan dalam kehidupan sehari-hari
+    const exampleBox = this.add
+      .rectangle(cx, topEdge + 202, panelW - 36, 62, 0x1d1a2b, 0.97)
+      .setStrokeStyle(1.5, 0xe6b84c);
+    const exampleHeading = this.add.text(
+      leftEdge + 28,
+      topEdge + 176,
+      ID_TEXT.virtueCards.exampleHeading,
+      {
+        fontFamily: 'monospace',
+        fontSize: '9.5px',
+        fontStyle: 'bold',
+        color: '#fde68a',
+      },
+    );
+    this.virtueCardExample = this.add.text(leftEdge + 28, topEdge + 190, '', {
+      fontFamily: 'monospace',
+      fontSize: '9px',
+      color: '#e2e8f0',
+      wordWrap: { width: panelW - 56 },
+      lineSpacing: 2.5,
+    });
+
+    // Footer: Progress & Continue Button
+    this.virtueCardProgressText = this.add
+      .text(leftEdge + 24, topEdge + panelH - 22, '', {
+        fontFamily: 'monospace',
+        fontSize: '9.5px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+      })
+      .setOrigin(0, 0.5);
+
+    const continueBg = this.add
+      .rectangle(leftEdge + panelW - 108, topEdge + panelH - 22, 182, 24, 0x26896d)
+      .setStrokeStyle(2, 0xfef08a)
+      .setInteractive({ useHandCursor: true });
+    const continueTxt = this.add
+      .text(
+        leftEdge + panelW - 108,
+        topEdge + panelH - 22,
+        ID_TEXT.virtueCards.continueButton,
+        {
+          fontFamily: 'monospace',
+          fontSize: '9.5px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+        },
+      )
+      .setOrigin(0.5);
+
+    continueBg.on('pointerover', () => continueBg.setFillStyle(0x2ca07e));
+    continueBg.on('pointerout', () => continueBg.setFillStyle(0x26896d));
+    continueBg.on('pointerdown', () => {
+      if (this.uiMode === 'virtue_card') {
+        this.closeCurrentVirtueCard();
+      }
+    });
+
+    elements.push(
+      header,
+      medallionBox,
+      this.virtueCardMedallion,
+      this.virtueCardHanzi,
+      this.virtueCardTitle,
+      this.virtueCardSubtitle,
+      meaningBox,
+      meaningHeading,
+      this.virtueCardMeaning,
+      exampleBox,
+      exampleHeading,
+      this.virtueCardExample,
+      this.virtueCardProgressText,
+      continueBg,
+      continueTxt,
+    );
+
+    this.virtueCardContainer = this.add
+      .container(0, 0, elements)
+      .setScrollFactor(0)
+      .setDepth(9100)
+      .setVisible(false);
+  }
+
+  private showVirtueCards(
+    virtues: readonly VirtueId[],
+    onAllClosed?: () => void,
+  ): void {
+    if (virtues.length === 0) {
+      onAllClosed?.();
+      return;
+    }
+    this.virtueCardQueue = [...virtues];
+    this.afterVirtueCardsCallback = onAllClosed ?? null;
+    this.showNextVirtueCard();
+  }
+
+  private showNextVirtueCard(): void {
+    const nextVirtue = this.virtueCardQueue.shift();
+    if (!nextVirtue) {
+      this.virtueCardContainer.setVisible(false);
+      this.uiMode = 'none';
+      this.uiCooldownUntil = this.time.now + 150;
+      this.setModalHudHidden(false);
+      const cb = this.afterVirtueCardsCallback;
+      this.afterVirtueCardsCallback = null;
+      cb?.();
+      return;
+    }
+
+    const def = VIRTUE_DEFINITIONS[nextVirtue];
+    const cardText = ID_TEXT.virtueCards.cards[nextVirtue];
+    const store = getProgressStore(this);
+
+    this.uiMode = 'virtue_card';
+    this.uiCooldownUntil = this.time.now + 180;
+    this.interactPrompt.setVisible(false);
+    this.dialogueContainer.setVisible(false);
+    this.moralContainer.setVisible(false);
+    this.setModalHudHidden(true);
+
+    this.virtueCardMedallion.setTexture(VIRTUE_CARD_MEDALLION_KEYS[nextVirtue]);
+    this.virtueCardHanzi.setText(def.hanzi);
+    this.virtueCardTitle.setText(cardText.title).setColor(def.glowHex);
+    this.virtueCardSubtitle.setText(cardText.subtitle);
+    this.virtueCardMeaning.setText(cardText.meaning);
+    this.virtueCardExample.setText(cardText.dailyExample);
+    this.virtueCardProgressText.setText(
+      ID_TEXT.virtueCards.progressNote(store.getVirtueCount(), VIRTUE_ORDER.length),
+    );
+
+    this.virtueCardContainer.setVisible(true);
+    getAudioManager(this).playSfx('secret');
+  }
+
+  private closeCurrentVirtueCard(): void {
+    getAudioManager(this).playSfx('menu_click');
+    this.showNextVirtueCard();
+  }
+
+  private handleVirtueCardKeyboard(allowConfirm: boolean): void {
+    if (
+      allowConfirm &&
+      (this.wasInteractJustPressed() || Phaser.Input.Keyboard.JustDown(this.escapeKey))
+    ) {
+      this.closeCurrentVirtueCard();
+    }
+  }
+
+  // =========================================================================
+  // Story NPC Interactions (Master Eben, Master Nanda, Master Ardo, Rival Natan)
+  // - Master Eben & Master Nanda: murni NPC percakapan (tanpa kuis moral & tanpa tombol mengambang)
+  // - Master Ardo: dialog utuh lalu langsung buka modal 1 Pertanyaan Moral (tanpa hadiah Wu Chang)
+  // =========================================================================
+
+  private interactWithStoryNpc(id: StoryNpcId): void {
+    if (id === 'rival_natan_intro') {
+      this.playWilayah1IntroCutscene();
+      return;
+    }
+    if (id === 'master_eben' || id === 'master_nanda' || id === 'master_ardo') {
+      this.openMasterDialogue(id);
+      return;
+    }
+    if (id === 'rival_natan_gate') {
+      this.openRivalNatanGateDialogue();
+    }
+  }
+
+  private openMasterDialogue(masterId: StoryHeroMasterId): void {
+    const store = getProgressStore(this);
+    const masterText = ID_TEXT.story.masters[masterId];
+    const visuals = this.getStoryNpcVisuals(masterId);
+    const def = STORY_NPCS.find((n) => n.id === masterId);
+    const accentHex = def?.accentHex ?? NAGA_PALETTE.goldText;
+    const borderColor = def?.accentColor ?? NAGA_PALETTE.goldAccent;
+
+    // Jika adegan konflik awal Wilayah 1 belum pernah diputar, jalankan dulu saat berinteraksi dengan Master Eben
+    if (masterId === 'master_eben' && !store.hasCompletedStoryStep('wilayah1_intro')) {
+      this.playWilayah1IntroCutscene();
+      return;
+    }
+
+    const miniGameDone = hasCompletedMasterMiniGame(
+      masterId,
+      store.getCompletedMiniGames(),
+    );
+    const unlockedCount = store.getVirtueCount();
+
+    // Master Eben (kunjungan ulang setelah adegan konflik & pengarahan Wilayah 1 selesai):
+    // tampilkan dialog pengingat singkat + progres dinamis Wu Chang (X/5).
+    if (masterId === 'master_eben') {
+      const ebenText = ID_TEXT.story.masters.master_eben;
+      const dynamicLines = formatMasterDynamicLines({
+        masterId: 'master_eben',
+        unlockedCount,
+        totalVirtues: VIRTUE_ORDER.length,
+        hasWonRegionMiniGame: miniGameDone,
+      });
+      const lines: string[] =
+        unlockedCount >= VIRTUE_ORDER.length
+          ? [...dynamicLines]
+          : [ebenText.reminderLine, ...dynamicLines];
+
+      this.openDialogue({
+        speakerName: ebenText.speakerHeader,
+        portraitKey: visuals.portraitKey,
+        accentHex,
+        borderColor,
+        lines,
+      });
+      return;
+    }
+
+    // Master Nanda: murni NPC percakapan (cerita wilayah, konflik Natan, ajaran Khonghucu & arah arena)
+    if (masterId === 'master_nanda') {
+      const lines: string[] = [...masterText.conversationLines];
+      if (miniGameDone) {
+        lines.push(masterText.arenaAppreciationLine);
+      }
+      lines.push(ID_TEXT.story.dynamicProgress.statusLine(unlockedCount, VIRTUE_ORDER.length));
+      if (unlockedCount >= VIRTUE_ORDER.length) {
+        lines.push(ID_TEXT.story.dynamicProgress.dragonGateReadyLine);
+      }
+
+      this.openDialogue({
+        speakerName: masterText.speakerHeader,
+        portraitKey: visuals.portraitKey,
+        accentHex,
+        borderColor,
+        lines,
+      });
+      return;
+    }
+
+    // Master Ardo: satu-satunya Master yang memiliki 1 Pertanyaan Moral (keadilan/sportivitas)
+    const moralDone = store.hasCompletedStoryStep(MASTER_ARDO_MORAL_SPEC.dilemmaId);
+    if (moralDone) {
+      const ardoText = ID_TEXT.story.masters.master_ardo;
+      const dynamicLines = formatMasterDynamicLines({
+        masterId: 'master_ardo',
+        unlockedCount,
+        totalVirtues: VIRTUE_ORDER.length,
+        hasWonRegionMiniGame: miniGameDone,
+      });
+      this.openDialogue({
+        speakerName: ardoText.speakerHeader,
+        portraitKey: visuals.portraitKey,
+        accentHex,
+        borderColor,
+        lines: [ardoText.postMoralPraiseLines[0], ...dynamicLines],
+      });
+      return;
+    }
+
+    // Tanpa tombol mengambang: baca dialog Master Ardo sampai baris terakhir utuh, lalu langsung buka modal Pertanyaan Moral
+    const ardoIntroLines = miniGameDone
+      ? [
+          ...masterText.conversationLines.slice(0, 2),
+          masterText.arenaAppreciationLine,
+          masterText.conversationLines[2],
+        ]
+      : masterText.conversationLines;
+
+    this.openDialogue({
+      speakerName: masterText.speakerHeader,
+      portraitKey: visuals.portraitKey,
+      accentHex,
+      borderColor,
+      lines: ardoIntroLines,
+      lastLineHint: ID_TEXT.story.moralUi.openModalDialogueHint,
+      onClose: () => this.openMoralChoiceModal(),
+    });
+  }
+
+  private openRivalNatanGateDialogue(): void {
+    const store = getProgressStore(this);
+    const gateText = ID_TEXT.story.rivalNatanGate;
+    const unlocked = store.isDragonGateUnlocked();
+    const quizPassed = store.hasCompletedStoryStep('dragon_gate_quiz');
+
+    if (!unlocked) {
+      this.openDialogue({
+        speakerName: gateText.speakerHeader,
+        portraitKey: TEXTURE_KEYS.RIVAL_NATAN,
+        accentHex: '#fca5a5',
+        borderColor: 0xef4444,
+        lines: gateText.beforeFiveVirtuesLines,
+      });
+      return;
+    }
+
+    if (quizPassed) {
+      this.openDialogue({
+        speakerName: gateText.speakerHeader,
+        portraitKey: TEXTURE_KEYS.RIVAL_NATAN,
+        accentHex: '#fca5a5',
+        borderColor: 0xef4444,
+        lines: gateText.afterQuizPassedLines,
+        choices: {
+          primaryLabel: gateText.enterGateAfterQuizLabel,
+          secondaryLabel: gateText.replayQuizLabel,
+          onPrimary: () => this.launchDragonGateEnding(),
+          onSecondary: () => this.launchDragonGateQuiz(),
+        },
+      });
+      return;
+    }
+
+    this.openDialogue({
+      speakerName: gateText.speakerHeader,
+      portraitKey: TEXTURE_KEYS.RIVAL_NATAN,
+      accentHex: '#fca5a5',
+      borderColor: 0xef4444,
+      lines: gateText.confrontationLines,
+      choices: {
+        primaryLabel: gateText.acceptQuizLabel,
+        secondaryLabel: gateText.declineQuizLabel,
+        onPrimary: () => this.launchDragonGateQuiz(),
+      },
+    });
+  }
+
+  private launchDragonGateQuiz(): void {
+    this.closeDialogue();
+    getAudioManager(this).playSfx('menu_click');
+    this.scene.stop(SCENE_KEYS.HUD);
+    this.scene.start(SCENE_KEYS.DRAGON_GATE_QUIZ);
   }
 
   // =========================================================================
@@ -2990,6 +4241,12 @@ export class IslandScene extends Phaser.Scene {
           missingNames,
         ),
       });
+      return;
+    }
+
+    // Jika Wu Chang sudah 5/5 namun Kuis Gerbang Naga vs Rival Natan belum lulus, adang dulu!
+    if (!store.hasCompletedStoryStep('dragon_gate_quiz')) {
+      this.openRivalNatanGateDialogue();
       return;
     }
 
@@ -3787,6 +5044,7 @@ export class IslandScene extends Phaser.Scene {
     this.cameras.main.flash(220, 120, 232, 245, false);
 
     this.currentRegionId = dest.regionId;
+    this.registry.set(REGISTRY_KEYS.ACTIVE_REGION, dest.regionId);
     getProgressStore(this).markRegionVisited(dest.regionId);
     this.atmosphere.setRegion(dest.regionId);
     getAudioManager(this).playRegionBgm(dest.regionId);

@@ -3,9 +3,11 @@ import { GAME_HEIGHT, GAME_WIDTH } from './game/config.js';
 import { initGameState } from './game/gameState.js';
 import { ArcheryScene } from './scenes/ArcheryScene.js';
 import { BootScene } from './scenes/BootScene.js';
+import { BossDuelScene } from './scenes/BossDuelScene.js';
 import { CalligraphyScene } from './scenes/CalligraphyScene.js';
 import { CujuScene } from './scenes/CujuScene.js';
 import { DragonGateEndingScene } from './scenes/DragonGateEndingScene.js';
+import { DragonGateQuizScene } from './scenes/DragonGateQuizScene.js';
 import { HudScene } from './scenes/HudScene.js';
 import { IslandScene } from './scenes/IslandScene.js';
 import { KongziJourneyScene } from './scenes/KongziJourneyScene.js';
@@ -56,6 +58,8 @@ const config: Phaser.Types.Core.GameConfig = {
     CujuScene,
     CalligraphyScene,
     MathAbacusScene,
+    DragonGateQuizScene,
+    BossDuelScene,
     DragonGateEndingScene,
   ],
 };

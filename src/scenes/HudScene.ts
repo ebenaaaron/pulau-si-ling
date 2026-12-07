@@ -832,18 +832,18 @@ export class HudScene extends Phaser.Scene {
 
   private createBanners(): void {
     this.bannerBg = this.add
-      .rectangle(0, 0, 356, 28, 0x133c36, 0.96)
+      .rectangle(0, 0, 456, 28, 0x133c36, 0.96)
       .setStrokeStyle(2, NAGA_PALETTE.goldAccent);
     this.bannerText = this.add
       .text(0, 0, '', {
         fontFamily: 'monospace',
-        fontSize: '11px',
+        fontSize: '9.5px',
         fontStyle: 'bold',
         color: NAGA_PALETTE.goldText,
       })
       .setOrigin(0.5);
     this.bannerContainer = this.add
-      .container(GAME_WIDTH / 2 + 24, 84, [this.bannerBg, this.bannerText])
+      .container(378, 84, [this.bannerBg, this.bannerText])
       .setDepth(22)
       .setAlpha(0);
 
@@ -1215,6 +1215,7 @@ export class HudScene extends Phaser.Scene {
 
     const store = getProgressStore(this);
     const virtueName = ID_TEXT.virtues[virtueId].fullName;
+    const unlockedCount = store.getVirtueCount();
     const gateJustOpened = store.isDragonGateUnlocked();
     this.bannerBg
       .setFillStyle(gateJustOpened ? 0x451f0d : 0x133c36, 0.96)
@@ -1223,7 +1224,11 @@ export class HudScene extends Phaser.Scene {
       .setText(
         gateJustOpened
           ? ID_TEXT.hud.dragonGateUnlockedBanner
-          : ID_TEXT.hud.virtueEarnedBanner(virtueName),
+          : ID_TEXT.hud.virtueEarnedProgressBanner(
+              virtueName,
+              unlockedCount,
+              VIRTUE_ORDER.length,
+            ),
       )
       .setColor(gateJustOpened ? '#fef08a' : NAGA_PALETTE.goldText);
     this.bannerContainer.setAlpha(1);

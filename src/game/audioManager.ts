@@ -12,6 +12,7 @@ export type BgmTrackId =
   | 'island_gui'
   | 'island_qilin'
   | 'minigame'
+  | 'boss_duel'
   | 'ending'
   | 'silent';
 
@@ -26,7 +27,13 @@ export type SfxId =
   | 'win'
   | 'lose'
   | 'dragon_transform'
-  | 'form_switch';
+  | 'form_switch'
+  | 'hit_light'
+  | 'hit_heavy'
+  | 'block'
+  | 'dash_warn'
+  | 'ultimate'
+  | 'ko';
 
 interface BrowserAudioWindow {
   AudioContext?: typeof AudioContext;
@@ -254,6 +261,35 @@ const BGM_TRACKS: Readonly<Record<Exclude<BgmTrackId, 'silent'>, BgmTrackDefinit
       { lead: N.D5 },
       { lead: N.C5, bass: N.G2 },
       { lead: N.G4 },
+    ],
+  },
+
+  // Energetic 16-bit martial-honor pentatonic showdown theme for Final Boss Duel
+  boss_duel: {
+    stepMs: 145,
+    leadWave: 'square',
+    harmonyWave: 'triangle',
+    bassWave: 'triangle',
+    leadGain: 0.09,
+    harmonyGain: 0.08,
+    bassGain: 0.14,
+    steps: [
+      { lead: N.A4, harmony: N.E4, bass: N.A2, accent: true },
+      { lead: N.C5 },
+      { lead: N.D5, bass: N.A2 },
+      { lead: N.E5, harmony: N.A4 },
+      { lead: N.G5, harmony: N.D5, bass: N.G2, accent: true },
+      { lead: N.E5 },
+      { lead: N.D5, bass: N.G2 },
+      { lead: N.C5 },
+      { lead: N.A4, harmony: N.E4, bass: N.A2, accent: true },
+      { lead: N.E5 },
+      { lead: N.A5, harmony: N.E5, bass: N.E3, accent: true },
+      { lead: N.G5 },
+      { lead: N.E5, harmony: N.C5, bass: N.D3, accent: true },
+      { lead: N.D5 },
+      { lead: N.C5, harmony: N.G4, bass: N.E3 },
+      { lead: N.E5 },
     ],
   },
 
@@ -510,6 +546,42 @@ export class AudioManager {
         case 'form_switch':
           this.scheduleTone(ctx, this.sfxGain, 'sine', N.G4, N.C5, now, 0.14, 0.16);
           this.scheduleTone(ctx, this.sfxGain, 'triangle', N.E5, N.G5, now + 0.07, 0.18, 0.16);
+          break;
+        case 'hit_light':
+          this.scheduleTone(ctx, this.sfxGain, 'triangle', 420, 170, now, 0.065, 0.22);
+          this.scheduleTone(ctx, this.sfxGain, 'square', 640, 260, now + 0.01, 0.045, 0.08);
+          break;
+        case 'hit_heavy':
+          this.scheduleTone(ctx, this.sfxGain, 'triangle', 260, 88, now, 0.14, 0.28);
+          this.scheduleTone(ctx, this.sfxGain, 'square', 480, 150, now, 0.09, 0.12);
+          this.scheduleTone(ctx, this.sfxGain, 'sine', N.E5, N.G5, now + 0.02, 0.11, 0.12);
+          break;
+        case 'block':
+          // Crisp jade/bronze chime deflect for Perisai Li guard
+          this.scheduleTone(ctx, this.sfxGain, 'sine', N.G5, N.C6, now, 0.1, 0.18);
+          this.scheduleTone(ctx, this.sfxGain, 'triangle', N.D5, N.G5, now + 0.015, 0.12, 0.16);
+          break;
+        case 'dash_warn':
+          // Distinct 0.5s telegraph alert shimmer for Rival Natan's Shadow Dash
+          this.scheduleTone(ctx, this.sfxGain, 'sawtooth', 310, 520, now, 0.16, 0.09);
+          this.scheduleTone(ctx, this.sfxGain, 'triangle', 465, 620, now + 0.12, 0.18, 0.14);
+          break;
+        case 'ultimate': {
+          // Resonant 5-tone Wu Chang pentatonic chord burst for Jurus Harmoni Lima Kebajikan
+          const chord = [N.C5, N.D5, N.E5, N.G5, N.A5, N.C6];
+          chord.forEach((freq, idx) => {
+            const t = now + idx * 0.045;
+            this.scheduleTone(ctx, this.sfxGain!, 'triangle', freq, freq * 1.03, t, 0.24, 0.18);
+            this.scheduleTone(ctx, this.sfxGain!, 'sine', freq * 2, freq * 2, t, 0.16, 0.07);
+          });
+          this.scheduleTone(ctx, this.sfxGain, 'triangle', 196, 98, now + 0.22, 0.3, 0.26);
+          break;
+        }
+        case 'ko':
+          // Dramatic arcade ceremonial gong & chime K.O.
+          this.scheduleTone(ctx, this.sfxGain, 'triangle', 164, 72, now, 0.52, 0.3);
+          this.scheduleTone(ctx, this.sfxGain, 'sine', 328, 196, now, 0.45, 0.22);
+          this.scheduleTone(ctx, this.sfxGain, 'sine', N.C5, N.G4, now + 0.08, 0.48, 0.16);
           break;
       }
     } catch {

@@ -19,6 +19,8 @@ export const SCENE_KEYS = {
   CUJU: 'CujuScene',
   CALLIGRAPHY: 'CalligraphyScene',
   MATH_ABACUS: 'MathAbacusScene',
+  DRAGON_GATE_QUIZ: 'DragonGateQuizScene',
+  BOSS_DUEL: 'BossDuelScene',
   DRAGON_GATE_ENDING: 'DragonGateEndingScene',
 } as const;
 

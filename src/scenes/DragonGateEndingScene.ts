@@ -448,6 +448,12 @@ export class DragonGateEndingScene extends Phaser.Scene {
     const statsBox = this.add
       .rectangle(cx, topEdge + 146, panelW - 36, 78, 0x101c28, 0.95)
       .setStrokeStyle(1, 0x475569);
+    const registryQuizScore = this.registry.get('quizScore');
+    const quizScore =
+      typeof registryQuizScore === 'number'
+        ? registryQuizScore
+        : store.getBestQuizScore();
+
     const statsLines = [
       `★ ${endText.bonusSummary(
         progress.completedBonusMiniGames.length,
@@ -462,12 +468,13 @@ export class DragonGateEndingScene extends Phaser.Scene {
         collectibles.scrolls,
         collectibles.maxScrolls,
       )}`,
+      ...(quizScore > 0 ? [`✧ ${endText.quizScoreSummary(quizScore, 5)}`] : []),
     ];
-    const statsText = this.add.text(leftEdge + 28, topEdge + 115, statsLines.join('\n'), {
+    const statsText = this.add.text(leftEdge + 28, topEdge + 111, statsLines.join('\n'), {
       fontFamily: 'monospace',
-      fontSize: '10px',
+      fontSize: '9.5px',
       color: '#f1f5f9',
-      lineSpacing: 5,
+      lineSpacing: 3,
     });
     const dragonNote = this.add.text(
       leftEdge + 28,

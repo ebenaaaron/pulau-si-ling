@@ -819,4 +819,215 @@ export function generateCharacterSprites(scene: Phaser.Scene): void {
     rect(ctx, 12, 25, 12, 2, P.goldShade);
     rect(ctx, 14, 27, 8, 2, '#8f590e');
   });
+
+  // 9. Four Group-Member Story NPCs (32x32, 4-frame idle animations, distinct color palettes)
+  const drawStoryCharacterFrame = (
+    ctx: CanvasRenderingContext2D,
+    frame: number,
+    ox: number,
+    oy: number,
+    variant: 'eben' | 'nanda' | 'ardo' | 'natan',
+  ): void => {
+    const breathe = frame === 1 || frame === 2 ? -1 : 0;
+    const sway = frame === 1 ? -1 : frame === 3 ? 1 : 0;
+    const blink = frame === 3;
+
+    // Ground contact shadow
+    fillEllipsePx(ctx, ox + 16, oy + 29, 9.5, 2.4, P.shadowAlpha);
+
+    if (variant === 'eben') {
+      // Master Eben (Hero — Wilayah 1 / Seni Li): Emerald-jade Confucian scholar robe + bamboo scroll
+      rect(ctx, ox + 10, oy + 25, 4, 3, '#1e293b');
+      rect(ctx, ox + 18, oy + 25, 4, 3, '#1e293b');
+      // Flowing ceremonial emerald robe
+      rect(ctx, ox + 8, oy + 15 + breathe, 16, 11, '#065f46');
+      rect(ctx, ox + 10, oy + 15 + breathe, 12, 10, '#10b981');
+      rect(ctx, ox + 13, oy + 15 + breathe, 6, 10, '#d1fae5');
+      // Golden ceremonial sash & jade pendant
+      rect(ctx, ox + 8, oy + 19 + breathe, 16, 2, P.goldMid);
+      rect(ctx, ox + 14, oy + 19 + breathe, 4, 4, P.goldLight);
+      px(ctx, ox + 15, oy + 20 + breathe, '#34d399');
+      // Wide sleeves + bamboo ritual scroll in right hand
+      rect(ctx, ox + 5, oy + 16 + breathe, 4, 6, '#047857');
+      rect(ctx, ox + 23, oy + 16 + breathe, 4, 6, '#047857');
+      rect(ctx, ox + 24, oy + 14 + breathe + (frame === 2 ? -1 : 0), 4, 8, P.parchmentLight);
+      rect(ctx, ox + 23, oy + 13 + breathe + (frame === 2 ? -1 : 0), 6, 2, P.goldMid);
+      rect(ctx, ox + 23, oy + 21 + breathe + (frame === 2 ? -1 : 0), 6, 2, P.goldMid);
+      // Warm head & gentle scholar expression
+      rect(ctx, ox + 11, oy + 8 + breathe, 10, 7, '#f5d0b5');
+      rect(ctx, ox + 10, oy + 7 + breathe, 12, 3, '#1e293b');
+      if (blink) {
+        rect(ctx, ox + 12, oy + 11 + breathe, 2, 1, P.outlineInk);
+        rect(ctx, ox + 18, oy + 11 + breathe, 2, 1, P.outlineInk);
+      } else {
+        rect(ctx, ox + 12, oy + 10 + breathe, 2, 2, P.outlineInk);
+        rect(ctx, ox + 18, oy + 10 + breathe, 2, 2, P.outlineInk);
+        px(ctx, ox + 13, oy + 10 + breathe, P.white);
+        px(ctx, ox + 19, oy + 10 + breathe, P.white);
+      }
+      rect(ctx, ox + 15, oy + 13 + breathe, 2, 1, '#c27b5c');
+      // Traditional Guan scholar cap with golden pin
+      rect(ctx, ox + 11, oy + 3 + breathe, 10, 5, '#0f172a');
+      rect(ctx, ox + 12, oy + 4 + breathe, 8, 2, '#065f46');
+      rect(ctx, ox + 10, oy + 6 + breathe, 12, 2, P.goldMid);
+      rect(ctx, ox + 15, oy + 2 + breathe, 2, 3, P.goldSpec);
+      applyPixelOutline(ctx, ox, oy, 32, 32, P.outlineTeal, 210);
+      return;
+    }
+
+    if (variant === 'nanda') {
+      // Master Nanda (Hero — Wilayah 2 / Yue & Yu): Imperial Rose-Magenta & Gold musician robe
+      rect(ctx, ox + 10, oy + 25, 4, 3, '#4c0519');
+      rect(ctx, ox + 18, oy + 25, 4, 3, '#4c0519');
+      // Flowing golden music ribbon trailing behind shoulders
+      rect(ctx, ox + 4, oy + 16 + breathe + sway, 4, 8, '#fde68a');
+      rect(ctx, ox + 24, oy + 16 + breathe - sway, 4, 8, '#fde68a');
+      // Layered rose-magenta hanfu robe
+      rect(ctx, ox + 8, oy + 15 + breathe, 16, 11, '#9f1239');
+      rect(ctx, ox + 10, oy + 15 + breathe, 12, 10, '#e11d48');
+      rect(ctx, ox + 12, oy + 16 + breathe, 8, 9, '#fda4af');
+      rect(ctx, ox + 8, oy + 18 + breathe, 16, 2, P.goldLight);
+      rect(ctx, ox + 14, oy + 18 + breathe, 4, 3, P.goldSpec);
+      // Sleeves + miniature jade chime/guqin emblem
+      rect(ctx, ox + 5, oy + 15 + breathe, 4, 6, '#be123c');
+      rect(ctx, ox + 23, oy + 15 + breathe, 4, 6, '#be123c');
+      rect(ctx, ox + 24, oy + 19 + breathe, 3, 4, '#5eead4');
+      px(ctx, ox + 25, oy + 18 + breathe, P.goldSpec);
+      // Hair buns, gold floral hairpins & kind face
+      rect(ctx, ox + 8, oy + 4 + breathe, 4, 4, '#1f1629');
+      rect(ctx, ox + 20, oy + 4 + breathe, 4, 4, '#1f1629');
+      rect(ctx, ox + 10, oy + 5 + breathe, 12, 5, '#1f1629');
+      px(ctx, ox + 9, oy + 4 + breathe, P.goldSpec);
+      px(ctx, ox + 22, oy + 4 + breathe, P.goldSpec);
+      rect(ctx, ox + 13, oy + 4 + breathe, 6, 2, P.goldLight);
+      rect(ctx, ox + 11, oy + 8 + breathe, 10, 7, '#f8d7be');
+      if (blink) {
+        rect(ctx, ox + 12, oy + 11 + breathe, 2, 1, P.outlineInk);
+        rect(ctx, ox + 18, oy + 11 + breathe, 2, 1, P.outlineInk);
+      } else {
+        rect(ctx, ox + 12, oy + 10 + breathe, 2, 2, P.outlineInk);
+        rect(ctx, ox + 18, oy + 10 + breathe, 2, 2, P.outlineInk);
+        px(ctx, ox + 13, oy + 10 + breathe, P.white);
+        px(ctx, ox + 19, oy + 10 + breathe, P.white);
+      }
+      px(ctx, ox + 11, oy + 12 + breathe, '#fb7185');
+      px(ctx, ox + 20, oy + 12 + breathe, '#fb7185');
+      rect(ctx, ox + 15, oy + 13 + breathe, 2, 1, '#be123c');
+      applyPixelOutline(ctx, ox, oy, 32, 32, '#2b0914', 210);
+      return;
+    }
+
+    if (variant === 'ardo') {
+      // Master Ardo (Hero — Wilayah 3 / Cuju): Royal Sapphire-Blue & Amber-Gold athletic Cuju master
+      rect(ctx, ox + 9, oy + 24, 5, 4, '#1e3a8a');
+      rect(ctx, ox + 18, oy + 24, 5, 4, '#1e3a8a');
+      // Athletic sapphire tunic & golden shoulder guards
+      rect(ctx, ox + 8, oy + 14 + breathe, 16, 11, '#1d4ed8');
+      rect(ctx, ox + 10, oy + 15 + breathe, 12, 9, '#3b82f6');
+      rect(ctx, ox + 13, oy + 15 + breathe, 6, 8, '#93c5fd');
+      rect(ctx, ox + 7, oy + 14 + breathe, 4, 3, P.goldMid);
+      rect(ctx, ox + 21, oy + 14 + breathe, 4, 3, P.goldMid);
+      rect(ctx, ox + 8, oy + 19 + breathe, 16, 2, P.goldLight);
+      rect(ctx, ox + 14, oy + 19 + breathe, 4, 3, '#f59e0b');
+      // Arms + Cuju leather ball emblem held at side
+      rect(ctx, ox + 5, oy + 16 + breathe, 3, 6, '#1e40af');
+      rect(ctx, ox + 24, oy + 16 + breathe, 3, 5, '#1e40af');
+      fillEllipsePx(ctx, ox + 25, oy + 22 + breathe + (frame === 2 ? -1 : 0), 3, 3, '#d97706');
+      px(ctx, ox + 25, oy + 21 + breathe + (frame === 2 ? -1 : 0), P.goldSpec);
+      // Confident face + golden athletic headband with fluttering tail
+      rect(ctx, ox + 11, oy + 7 + breathe, 10, 7, '#f5d0b5');
+      rect(ctx, ox + 10, oy + 3 + breathe, 12, 5, '#0f172a');
+      rect(ctx, ox + 13, oy + 1 + breathe, 6, 3, '#0f172a');
+      rect(ctx, ox + 9, oy + 6 + breathe, 14, 2, P.goldLight);
+      rect(ctx, ox + 23, oy + 6 + breathe + sway, 4, 2, P.goldMid);
+      if (blink) {
+        rect(ctx, ox + 12, oy + 10 + breathe, 2, 1, P.outlineInk);
+        rect(ctx, ox + 18, oy + 10 + breathe, 2, 1, P.outlineInk);
+      } else {
+        rect(ctx, ox + 12, oy + 9 + breathe, 2, 2, P.outlineInk);
+        rect(ctx, ox + 18, oy + 9 + breathe, 2, 2, P.outlineInk);
+        px(ctx, ox + 13, oy + 9 + breathe, P.white);
+        px(ctx, ox + 19, oy + 9 + breathe, P.white);
+      }
+      rect(ctx, ox + 14, oy + 12 + breathe, 4, 1, '#9a5a3a');
+      applyPixelOutline(ctx, ox, oy, 32, 32, P.outlineInk, 210);
+      return;
+    }
+
+    // Rival Natan (Villain — Wilayah 1 & Wilayah 4 / Depan Gerbang Naga): Dark Crimson-Obsidian & Scarlet Cape
+    rect(ctx, ox + 9, oy + 24, 5, 4, '#18181b');
+    rect(ctx, ox + 18, oy + 24, 5, 4, '#18181b');
+    // Billowing crimson-scarlet villain cloak behind torso
+    rect(ctx, ox + 4 + sway, oy + 14 + breathe, 24, 12, '#7f1d1d');
+    rect(ctx, ox + 5 + sway, oy + 15 + breathe, 22, 10, '#991b1b');
+    // Sharp high collar & dark obsidian armor-robe
+    rect(ctx, ox + 8, oy + 14 + breathe, 16, 11, '#1e1b4b');
+    rect(ctx, ox + 10, oy + 15 + breathe, 12, 9, '#312e81');
+    rect(ctx, ox + 12, oy + 15 + breathe, 8, 4, '#dc2626');
+    // Fiery amber-scarlet belt sash
+    rect(ctx, ox + 8, oy + 19 + breathe, 16, 2, '#ef4444');
+    rect(ctx, ox + 14, oy + 18 + breathe, 4, 4, '#f97316');
+    px(ctx, ox + 15, oy + 19 + breathe, P.goldSpec);
+    // High dramatic collar flanking head
+    rect(ctx, ox + 7, oy + 11 + breathe, 4, 4, '#dc2626');
+    rect(ctx, ox + 21, oy + 11 + breathe, 4, 4, '#dc2626');
+    // Head + spiky dark rival hair + crimson headband + intense angled brows
+    rect(ctx, ox + 11, oy + 7 + breathe, 10, 7, '#f1c6a8');
+    rect(ctx, ox + 9, oy + 3 + breathe, 14, 5, '#09090b');
+    rect(ctx, ox + 10, oy + 1 + breathe, 3, 3, '#18181b');
+    rect(ctx, ox + 15, oy + 1 + breathe, 4, 3, '#18181b');
+    rect(ctx, ox + 20, oy + 2 + breathe, 3, 3, '#18181b');
+    rect(ctx, ox + 9, oy + 6 + breathe, 14, 2, '#dc2626');
+    px(ctx, ox + 15, oy + 6 + breathe, '#f97316');
+    // Sharp furrowed rival eyebrows & glowing amber eyes
+    rect(ctx, ox + 11, oy + 9 + breathe, 4, 1, '#09090b');
+    rect(ctx, ox + 17, oy + 9 + breathe, 4, 1, '#09090b');
+    rect(ctx, ox + 12, oy + 10 + breathe, 2, 2, '#b91c1c');
+    rect(ctx, ox + 18, oy + 10 + breathe, 2, 2, '#b91c1c');
+    px(ctx, ox + 13, oy + 10 + breathe, '#fde047');
+    px(ctx, ox + 19, oy + 10 + breathe, '#fde047');
+    rect(ctx, ox + 14, oy + 12 + breathe, 4, 1, '#7f1d1d');
+    applyPixelOutline(ctx, ox, oy, 32, 32, '#140507', 210);
+  };
+
+  createPixelSpritesheet(
+    scene,
+    SHEET_KEYS.MASTER_EBEN,
+    32,
+    32,
+    4,
+    (ctx, f, ox, oy) => drawStoryCharacterFrame(ctx, f, ox, oy, 'eben'),
+    TEXTURE_KEYS.MASTER_EBEN,
+    0,
+  );
+  createPixelSpritesheet(
+    scene,
+    SHEET_KEYS.MASTER_NANDA,
+    32,
+    32,
+    4,
+    (ctx, f, ox, oy) => drawStoryCharacterFrame(ctx, f, ox, oy, 'nanda'),
+    TEXTURE_KEYS.MASTER_NANDA,
+    0,
+  );
+  createPixelSpritesheet(
+    scene,
+    SHEET_KEYS.MASTER_ARDO,
+    32,
+    32,
+    4,
+    (ctx, f, ox, oy) => drawStoryCharacterFrame(ctx, f, ox, oy, 'ardo'),
+    TEXTURE_KEYS.MASTER_ARDO,
+    0,
+  );
+  createPixelSpritesheet(
+    scene,
+    SHEET_KEYS.RIVAL_NATAN,
+    32,
+    32,
+    4,
+    (ctx, f, ox, oy) => drawStoryCharacterFrame(ctx, f, ox, oy, 'natan'),
+    TEXTURE_KEYS.RIVAL_NATAN,
+    0,
+  );
 }

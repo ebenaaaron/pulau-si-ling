@@ -14,6 +14,11 @@ import {
   type SecretAreaId,
 } from './islandWorldData.js';
 import { REGION_ORDER, type RegionId } from './islandRegions.js';
+import {
+  STORY_STEP_ORDER,
+  VALID_STORY_STEPS,
+  type StoryStepId,
+} from './storyContent.js';
 import { SHE_VIRTUE_REWARD, VIRTUE_ORDER, type VirtueId } from './virtues.js';
 import {
   BONUS_MINI_GAME_IDS,
@@ -41,10 +46,12 @@ export interface GameProgress {
   readonly discoveredSecrets: readonly SecretAreaId[];
   readonly dragonFormUnlocked: boolean;
   readonly activeForm: PlayerForm;
+  readonly completedStorySteps: readonly StoryStepId[];
+  readonly bestQuizScore: number;
 }
 
 export const PROGRESS_STORAGE_KEY = 'pulau_si_ling_progress_v1';
-export const PROGRESS_SCHEMA_VERSION = 6;
+export const PROGRESS_SCHEMA_VERSION = 7;
 
 const VALID_VIRTUES = new Set<string>(VIRTUE_ORDER);
 const VALID_MINI_GAMES = new Set<string>(MINI_GAME_IDS);
@@ -64,6 +71,8 @@ export function createEmptyProgress(): GameProgress {
     discoveredSecrets: [],
     dragonFormUnlocked: false,
     activeForm: 'koi',
+    completedStorySteps: [],
+    bestQuizScore: 0,
   };
 }
 
@@ -176,6 +185,21 @@ function sanitizeProgress(raw: unknown): GameProgress {
   const activeForm: PlayerForm =
     dragonFormUnlocked && candidate.activeForm === 'dragon' ? 'dragon' : 'koi';
 
+  const storyStepSet = new Set<StoryStepId>();
+  if (Array.isArray(candidate.completedStorySteps)) {
+    for (const entry of candidate.completedStorySteps) {
+      if (typeof entry === 'string' && VALID_STORY_STEPS.has(entry)) {
+        storyStepSet.add(entry as StoryStepId);
+      }
+    }
+  }
+  const orderedStorySteps = STORY_STEP_ORDER.filter((step) => storyStepSet.has(step));
+  const rawQuizScore = candidate.bestQuizScore;
+  const bestQuizScore =
+    typeof rawQuizScore === 'number' && Number.isFinite(rawQuizScore) && rawQuizScore >= 0
+      ? Math.min(5, Math.round(rawQuizScore))
+      : 0;
+
   return {
     version: PROGRESS_SCHEMA_VERSION,
     virtues: orderedVirtues,
@@ -188,6 +212,8 @@ function sanitizeProgress(raw: unknown): GameProgress {
     discoveredSecrets: orderedSecrets,
     dragonFormUnlocked,
     activeForm,
+    completedStorySteps: orderedStorySteps,
+    bestQuizScore,
   };
 }
 
@@ -293,7 +319,9 @@ export class ProgressStore {
       p.collectedItems.length > 0 ||
       p.discoveredSecrets.length > 0 ||
       p.visitedRegions.length > 1 ||
-      p.dragonFormUnlocked
+      p.dragonFormUnlocked ||
+      p.bestQuizScore > 0 ||
+      p.completedStorySteps.some((step) => step !== 'wilayah1_intro')
     ) {
       return true;
     }
@@ -460,6 +488,51 @@ export class ProgressStore {
     return { added: true, progress: nextProgress };
   }
 
+  public hasCompletedStoryStep(step: StoryStepId): boolean {
+    return this.cached.completedStorySteps.includes(step);
+  }
+
+  public getCompletedStorySteps(): readonly StoryStepId[] {
+    return this.cached.completedStorySteps;
+  }
+
+  public markStoryStepCompleted(step: StoryStepId): {
+    readonly added: boolean;
+    readonly progress: GameProgress;
+  } {
+    const current = this.load();
+    if (!VALID_STORY_STEPS.has(step) || current.completedStorySteps.includes(step)) {
+      return { added: false, progress: current };
+    }
+    const stepSet = new Set<StoryStepId>(current.completedStorySteps);
+    stepSet.add(step);
+    const nextProgress: GameProgress = {
+      ...current,
+      version: PROGRESS_SCHEMA_VERSION,
+      completedStorySteps: STORY_STEP_ORDER.filter((s) => stepSet.has(s)),
+    };
+    this.save(nextProgress);
+    return { added: true, progress: nextProgress };
+  }
+
+  public getBestQuizScore(): number {
+    return this.cached.bestQuizScore;
+  }
+
+  public recordQuizScore(score: number): GameProgress {
+    const current = this.load();
+    const normalized =
+      Number.isFinite(score) && score > 0 ? Math.min(5, Math.round(score)) : 0;
+    const nextBest = Math.max(current.bestQuizScore, normalized);
+    const nextProgress: GameProgress = {
+      ...current,
+      version: PROGRESS_SCHEMA_VERSION,
+      bestQuizScore: nextBest,
+    };
+    this.save(nextProgress);
+    return nextProgress;
+  }
+
   public recordMiniGameResult(result: MiniGameResult): GameProgress {
     const current = this.load();
     // Local 2P matches never alter tournament virtues, completion counts, or 1P best scores.
@@ -514,6 +587,8 @@ export class ProgressStore {
       discoveredSecrets: current.discoveredSecrets,
       dragonFormUnlocked: current.dragonFormUnlocked,
       activeForm: current.activeForm,
+      completedStorySteps: current.completedStorySteps,
+      bestQuizScore: current.bestQuizScore,
     };
 
     this.save(nextProgress);

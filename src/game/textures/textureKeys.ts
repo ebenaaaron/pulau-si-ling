@@ -224,6 +224,12 @@ export const TEXTURE_KEYS = {
   TITLE_BLOSSOM_TREE: 'title-blossom-tree',
   TITLE_GINKGO_TREE: 'title-ginkgo-tree',
   TITLE_COTTAGE_MINI: 'title-cottage-mini',
+
+  // Group-Member Story NPCs (4 distinct color-coded 16-bit pixel art sprites)
+  MASTER_EBEN: 'sprite-master-eben',
+  MASTER_NANDA: 'sprite-master-nanda',
+  MASTER_ARDO: 'sprite-master-ardo',
+  RIVAL_NATAN: 'sprite-rival-natan',
 } as const;
 
 export const SHEET_KEYS = {
@@ -257,6 +263,12 @@ export const SHEET_KEYS = {
   YU_CHARIOT_PLAYER: 'sheet-yu-chariot-player',
   YU_CHARIOT_RIVAL: 'sheet-yu-chariot-rival',
   CUJU_BALL: 'sheet-cuju-ball',
+
+  // Group-Member Story NPCs (4-frame idle animations each)
+  MASTER_EBEN: 'sheet-master-eben',
+  MASTER_NANDA: 'sheet-master-nanda',
+  MASTER_ARDO: 'sheet-master-ardo',
+  RIVAL_NATAN: 'sheet-rival-natan',
 } as const;
 
 export const ANIM_KEYS = {
@@ -306,6 +318,12 @@ export const ANIM_KEYS = {
   YU_CHARIOT_PLAYER_GALLOP: 'anim-yu-chariot-player-gallop',
   YU_CHARIOT_RIVAL_GALLOP: 'anim-yu-chariot-rival-gallop',
   CUJU_BALL_SPIN: 'anim-cuju-ball-spin',
+
+  // Group-Member Story NPCs
+  MASTER_EBEN_IDLE: 'anim-master-eben-idle',
+  MASTER_NANDA_IDLE: 'anim-master-nanda-idle',
+  MASTER_ARDO_IDLE: 'anim-master-ardo-idle',
+  RIVAL_NATAN_IDLE: 'anim-rival-natan-idle',
 } as const;
 
 export interface SpriteAnimationSpec {
@@ -372,4 +390,10 @@ export const SPRITE_ANIMATION_SPECS: readonly SpriteAnimationSpec[] = [
   { key: ANIM_KEYS.YU_CHARIOT_PLAYER_GALLOP, sheetKey: SHEET_KEYS.YU_CHARIOT_PLAYER, startFrame: 0, endFrame: 3, frameRate: 10, repeat: -1 },
   { key: ANIM_KEYS.YU_CHARIOT_RIVAL_GALLOP, sheetKey: SHEET_KEYS.YU_CHARIOT_RIVAL, startFrame: 0, endFrame: 3, frameRate: 10, repeat: -1 },
   { key: ANIM_KEYS.CUJU_BALL_SPIN, sheetKey: SHEET_KEYS.CUJU_BALL, startFrame: 0, endFrame: 3, frameRate: 10, repeat: -1 },
+
+  // Group-Member Story NPCs (4-frame idle animations each)
+  { key: ANIM_KEYS.MASTER_EBEN_IDLE, sheetKey: SHEET_KEYS.MASTER_EBEN, startFrame: 0, endFrame: 3, frameRate: 4, repeat: -1 },
+  { key: ANIM_KEYS.MASTER_NANDA_IDLE, sheetKey: SHEET_KEYS.MASTER_NANDA, startFrame: 0, endFrame: 3, frameRate: 4, repeat: -1 },
+  { key: ANIM_KEYS.MASTER_ARDO_IDLE, sheetKey: SHEET_KEYS.MASTER_ARDO, startFrame: 0, endFrame: 3, frameRate: 5, repeat: -1 },
+  { key: ANIM_KEYS.RIVAL_NATAN_IDLE, sheetKey: SHEET_KEYS.RIVAL_NATAN, startFrame: 0, endFrame: 3, frameRate: 5, repeat: -1 },
 ];

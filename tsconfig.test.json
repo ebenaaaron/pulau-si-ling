@@ -17,6 +17,8 @@
     "src/game/config.ts",
     "src/game/virtues.ts",
     "src/game/dragonGate.ts",
+    "src/game/storyContent.ts",
+    "src/game/dragonGateQuiz.ts",
     "src/game/audioPreferences.ts",
     "src/game/progressStore.ts",
     "src/game/islandRegions.ts",
@@ -35,6 +37,7 @@
     "src/minigames/cuju/cujuLogic.ts",
     "src/minigames/calligraphy/calligraphyLogic.ts",
     "src/minigames/math/mathAbacusLogic.ts",
+    "src/minigames/bossDuel/bossDuelLogic.ts",
     "tests/**/*.ts",
     "tests/**/*.d.ts"
   ]

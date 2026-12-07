@@ -14,6 +14,8 @@ import type {
   VirtueReactionTier,
 } from '../game/islandWorldData.js';
 import type { VirtueId } from '../game/virtues.js';
+import type { StoryHeroMasterId } from '../game/storyContent.js';
+import type { QuizQuestionId } from '../game/dragonGateQuiz.js';
 import type { BonusMiniGameId } from '../minigames/types.js';
 import type { EtiquetteMove, ReturnTimingGrade } from '../minigames/li/liRitualLogic.js';
 import type { YueHitGrade, YueInstrument } from '../minigames/yue/yueMusicLogic.js';
@@ -25,6 +27,7 @@ import type {
   StrokeGrade,
 } from '../minigames/calligraphy/calligraphyLogic.js';
 import type { AbacusColumn } from '../minigames/math/mathAbacusLogic.js';
+import type { XiushenChoiceId } from '../minigames/bossDuel/bossDuelLogic.js';
 
 // Seluruh teks permainan berbahasa Indonesia disimpan terpusat di file ini.
 // TODO(review-matakin): Tinjau seluruh istilah Khong Hu Cu (Wu Chang, Enam Seni / Liu Yi,
@@ -106,6 +109,49 @@ export interface BuildingDialogText {
   readonly signLabel: string;
   readonly interactPrompt: string;
   readonly atmosphereLine: string;
+}
+
+export interface VirtueCardText {
+  readonly title: string;
+  readonly subtitle: string;
+  readonly meaning: string;
+  readonly dailyExample: string;
+}
+
+export interface MoralDilemmaOptionText {
+  readonly label: string;
+  readonly feedback: string;
+}
+
+export interface StoryConversationMasterText {
+  readonly nametag: string;
+  readonly speakerHeader: string;
+  readonly interactPrompt: string;
+  readonly conversationLines: readonly string[];
+  readonly reminderLine?: string;
+  readonly arenaDirectionLine: string;
+  readonly arenaAppreciationLine: string;
+}
+
+export interface StoryMoralMasterText extends StoryConversationMasterText {
+  readonly moralTitle: string;
+  readonly moralSituation: string;
+  readonly moralOptions: readonly [MoralDilemmaOptionText, MoralDilemmaOptionText];
+  readonly postMoralPraiseLines: readonly string[];
+}
+
+export interface QuizQuestionText {
+  readonly prompt: string;
+  readonly options: readonly [string, string, string, string];
+  readonly correctFeedback: string;
+  readonly wrongFeedback: string;
+}
+
+export interface Wilayah1IntroBeat {
+  readonly speakerKey: 'kongzi' | 'master_eben' | 'rival_natan';
+  readonly speakerName: string;
+  readonly line: string;
+  readonly triggerNatanExit?: boolean;
 }
 
 export const ID_TEXT = {
@@ -192,6 +238,24 @@ export const ID_TEXT = {
     secretsSummary: (discovered: number, total: number): string =>
       `Rahasia: ${discovered}/${total}`,
     resetConfirmNote: 'Progres telah diatur ulang ke awal.',
+    groupInfoButton: 'Info Kelompok',
+    // TODO(review-matakin): Tinjau penjelasan pembuka terkait agama Khonghucu, era Tiongkok kuno
+    // abad ke-6 SM (Zaman Musim Semi dan Gugur / masa Guru Kongzi), Enam Seni (Liu Yi), dan Wu Chang.
+    openingBox: {
+      title: 'Pulau Si Ling: Turnamen Enam Seni',
+      subtitle: 'Tugas Akhir Mata Kuliah Agama Khonghucu',
+      descriptionHeading: 'Tentang Permainan',
+      descriptionBody:
+        'Game petualangan edukatif bertema agama Khonghucu yang terinspirasi dari era Tiongkok kuno abad ke-6 SM (Zaman Musim Semi dan Gugur / masa Guru Kongzi). Pemain berperan sebagai Xiao Li yang mengikuti Turnamen Enam Seni (Liu Yi), mengambil keputusan bijak, menjawab ujian ajaran, dan mengumpulkan 5 Kebajikan (Wu Chang: Ren, Yi, Li, Zhi, Xin) untuk membuka Gerbang Naga.',
+      teamHeading: 'Tim Pembuat Game (Nama Lengkap & NIM)',
+      teamMembers: [
+        { name: 'Ebenhaezer Aaron Kurniawan', nim: '71261239', roleTag: 'Master Eben' },
+        { name: 'Naufal Natanael Muhtadi', nim: '71261291', roleTag: 'Rival Natan' },
+        { name: 'Nathanael Gerardo Arianto', nim: '71261241', roleTag: 'Master Ardo' },
+        { name: 'Fernanda Margaretha Dias', nim: '71261254', roleTag: 'Master Nanda' },
+      ],
+      closePillLabel: '× Tutup Info',
+    },
   },
 
   regions: {
@@ -264,6 +328,12 @@ export const ID_TEXT = {
     virtueCount: (earned: number, total: number): string => `${earned}/${total}`,
     virtueEarnedBanner: (virtueName: string): string =>
       `Kebajikan ${virtueName} telah menyala!`,
+    virtueEarnedProgressBanner: (
+      virtueName: string,
+      unlockedCount: number,
+      total: number,
+    ): string =>
+      `Kebajikan ${virtueName} telah menyala! (Progres Wu Chang: ${unlockedCount}/${total})`,
     regionEnteredBanner: (regionName: string, subtitle: string): string =>
       `Memasuki ${regionName} — ${subtitle}`,
     collectiblePickedUpBanner: (itemName: string, found: number, total: number): string =>
@@ -1924,12 +1994,489 @@ export const ID_TEXT = {
         '✦ Wujud Naga tersimpan! Di pulau, tekan [F] atau klik tombol HUD untuk berganti wujud Koi ↔ Naga.',
       creditsHeading: 'Kredit — Pulau Si Ling: Turnamen Enam Seni',
       creditsLines: [
-        'Konsep & Cerita: Legenda Koi Gerbang Naga, Enam Seni (Liu Yi) & Lima Kebajikan (Wu Chang)',
-        'Teknologi: TypeScript • Phaser 3 • Vite • Audio 16-bit Web Audio API',
-        'Terima kasih telah menjelajahi Pulau Si Ling bersama Xiao Li!',
+        'Tim Pembuat: Ebenhaezer A. Kurniawan (71261239) • Naufal N. Muhtadi (71261291)',
+        '             Nathanael G. Arianto (71261241) • Fernanda M. Dias (71261254)',
+        'Tugas Akhir Agama Khonghucu • TypeScript • Phaser 3 • Vite',
       ],
+      quizScoreSummary: (score: number, total: number): string =>
+        `Skor Kuis Gerbang Naga: ${score}/${total} (Lulus Adu Argumen Rival Natan)`,
       continueExploreButton: 'Lanjut Jelajah',
       replayEndingButton: 'Ulangi Ending',
     },
   },
+
+  // =========================================================================
+  // Kartu Edukasi Wu Chang (Pop-up setiap kali meraih 1 dari 5 kebajikan)
+  // =========================================================================
+  virtueCards: {
+    // TODO(review-matakin): Tinjau makna asli lima kebajikan Wu Chang (Ren, Yi, Li, Zhi, Xin)
+    // dalam ajaran Khonghucu serta contoh penerapan sehari-hari agar akurat dan edukatif.
+    headerBadge: '✦ KARTU KEBAJIKAN WU CHANG ✦',
+    unlockedSubtitle: 'Kebajikan Baru Telah Menyala!',
+    meaningHeading: 'Arti dalam Ajaran Khonghucu:',
+    exampleHeading: 'Contoh Penerapan Sehari-hari:',
+    progressNote: (earned: number, total: number): string =>
+      `Progres Wu Chang: ${earned}/${total} Kebajikan Terkumpul`,
+    continueButton: 'Pahami & Lanjut [Spasi]',
+    cards: {
+      ren: {
+        title: 'Ren (仁) — Cinta Kasih',
+        subtitle: 'Kemanusiaan & Empati Tulus',
+        meaning:
+          'Cinta kasih, belas kasihan, dan rasa kemanusiaan tulus terhadap sesama yang menjadi inti pembinaan budi pekerti (Junzi) dalam ajaran Khonghucu.',
+        dailyExample:
+          'Membantu teman atau sesama yang sedang kesulitan tanpa pamrih serta memperlakukan orang lain dengan hangat dan empati.',
+      },
+      yi: {
+        title: 'Yi (義) — Kebenaran / Keadilan',
+        subtitle: 'Integritas & Sportivitas',
+        meaning:
+          'Sikap menegakkan kebenaran, keadilan, dan kepatutan sesuai nurani—melakukan apa yang benar bukan demi keuntungan pribadi semata.',
+        dailyExample:
+          'Bermain sportif tanpa curang, berani mengakui kesalahan dengan jujur, dan bersikap adil kepada semua orang.',
+      },
+      li: {
+        title: 'Li (禮) — Kesusilaan / Tata Krama',
+        subtitle: 'Sopan Santun & Rasa Hormat',
+        meaning:
+          'Kesusilaan, tata krama, dan sikap saling menghormati yang menata perilaku lahir-batin serta menjaga harmoni dalam keluarga dan masyarakat.',
+        dailyExample:
+          'Memberi salam dengan hormat kepada orang tua dan guru, berbicara santun, serta menaati aturan bersama dengan tertib.',
+      },
+      zhi: {
+        title: 'Zhi (智) — Kebijaksanaan',
+        subtitle: 'Kejernihan Akal Budi',
+        meaning:
+          'Kebijaksanaan dan kejernihan nalar untuk membedakan yang benar dari yang keliru, mengambil keputusan dengan tenang, serta gemar belajar.',
+        dailyExample:
+          'Berpikir jernih sebelum bertindak, tidak mudah terpancing emosi, dan tekun mencari pemahaman yang benar.',
+      },
+      xin: {
+        title: 'Xin (信) — Dapat Dipercaya',
+        subtitle: 'Kejujuran & Menepati Janji',
+        meaning:
+          'Kejujuran, ketulusan hati, dan keselarasan antara ucapan dengan perbuatan sehingga seseorang layak dipercaya oleh sesama.',
+        dailyExample:
+          'Menepati janji kepada teman atau kelompok tugas dan mengerjakan tanggung jawab dengan jujur serta tepat waktu.',
+      },
+    } satisfies Record<VirtueId, VirtueCardText>,
+  },
+
+  // =========================================================================
+  // Integrasi Alur Cerita 4 Wilayah, 4 NPC Kelompok & Pilihan Dilema Moral
+  // =========================================================================
+  story: {
+    // TODO(review-matakin): Tinjau alur dialog Wilayah 1–4 terkait Guru Kongzi (hanya hadir
+    // sebagai suara/siluet non-playable), Wu Chang, Liu Yi, dan refleksi sikap moral.
+    moralUi: {
+      badge: 'PERTANYAAN MORAL WU CHANG',
+      chooseHint: 'Klik opsi atau tekan [1] / [2]  •  ↑/↓ & Enter untuk memilih',
+      retryPrompt: 'Sikap kurang sesuai ajaran Wu Chang — renungkan dan pilih sikap yang tepat!',
+      praiseContinueButton: 'Pahami & Lanjut [Spasi]',
+      openModalDialogueHint: 'Spasi / Enter / Klik untuk buka Pertanyaan Moral',
+    },
+    dynamicProgress: {
+      statusLine: (unlockedCount: number, total: number): string =>
+        unlockedCount >= total
+          ? `Luar biasa, Xiao Li! Seluruh ${unlockedCount}/${total} Lima Kebajikan Wu Chang dari arena mini-game telah lengkap!`
+          : `Progres Wu Chang saat ini: ${unlockedCount}/${total}. Selesaikan mini-game di berbagai arena Pulau Si Ling untuk menyalakan seluruh Lima Kebajikan!`,
+      dragonGateReadyLine:
+        'Bergegaslah ke puncak Kuil-Akademi di Wilayah Qilin — Gerbang Naga kini terbuka dan Rival Natan sedang mengadang di sana!',
+    },
+    wilayah1IntroPrompt: '[Spasi / E] Dengarkan Master Eben & Rival Natan',
+    wilayah1Intro: [
+      {
+        speakerKey: 'kongzi',
+        speakerName: 'Suara Guru (Kongzi)',
+        line: '“Selamat datang di Pulau Si Ling, Xiao Li. Turnamen Enam Seni (Liu Yi) bukan sekadar lomba adu cepat, melainkan jalan membina diri dan menyalakan Lima Kebajikan (Wu Chang): Ren, Yi, Li, Zhi, dan Xin.”',
+      },
+      {
+        speakerKey: 'master_eben',
+        speakerName: 'Master Eben — Penjaga Wilayah 1 (Seni Li)',
+        line: 'Salam hormat, Xiao Li! Aku Master Eben, Penjaga Wilayah Awal dan pembimbing nilai Seni Ritual (Li). Bersama petuah Guru Kongzi, aku akan memandumu memahami aturan turnamen dan ajaran Wu Chang.',
+      },
+      {
+        speakerKey: 'rival_natan',
+        speakerName: 'Rival Natan — Penantang Ambisius',
+        line: 'Hah! Wu Chang? Sopan santun dan kebajikan segala? Jangan buang waktuku, Master Eben! Gerbang Naga bisa kutembus cukup dengan ambisi kuat dan jalan pintas!',
+      },
+      {
+        speakerKey: 'rival_natan',
+        speakerName: 'Rival Natan — Penantang Ambisius',
+        line: 'Lihat saja, Xiao Li! Aku pergi duluan ke puncak Gerbang Naga sementara kau sibuk belajar teori kuno itu!',
+        triggerNatanExit: true,
+      },
+      {
+        speakerKey: 'master_eben',
+        speakerName: 'Master Eben — Penjaga Wilayah 1 (Seni Li)',
+        line: 'Sungguh disayangkan sikap Rival Natan... Jangan terpengaruh olehnya, Xiao Li: jalan pintas tanpa budi pekerti tak akan pernah membuka Gerbang Naga.',
+      },
+    ] satisfies readonly Wilayah1IntroBeat[],
+
+    masters: {
+      master_eben: {
+        nametag: 'Master Eben',
+        speakerHeader: 'Master Eben — Penjaga Wilayah 1 (Seni Li)',
+        interactPrompt: '[Spasi / E] Bicara dengan Master Eben',
+        conversationLines: [
+          'Sekali lagi, selamat datang di Wilayah Naga, Xiao Li! Sebagai pembimbing ajaran Tata Krama (Li) dan Dapat Dipercaya (Xin), biar kujelaskan misi utamamu di pulau ini.',
+          'Guru Kongzi mengajarkan pembinaan diri (Xiushen), kesusilaan, dan kejujuran sebagai fondasi Junzi. Misimu adalah menyalakan 5 Kebajikan Wu Chang (Ren, Yi, Li, Zhi, Xin) lewat mini-game di tiap arena!',
+          'Untuk langkah awal, seberangilah jembatan ke timur untuk menemui Wasit Xiezhi (Arena Memanah She), lalu lanjutkan ke Arena Seni Li di timur Wilayah Qilin dan wilayah lainnya!',
+        ],
+        reminderLine:
+          'Tetaplah tekun membina diri (Xiushen), Xiao Li! Ingat, hanya budi pekerti dan kemenangan jujur di arena Enam Seni yang membuka Gerbang Naga.',
+        arenaDirectionLine:
+          'Temui Wasit Xiezhi di seberang jembatan Wilayah Naga (Seni Memanah She) dan Arena Seni Li di timur Wilayah Qilin untuk menyalakan kebajikan Wu Chang!',
+        arenaAppreciationLine:
+          'Apresiasi tinggi, Xiao Li! Kemenanganmu di arena turnamen membuktikan bahwa ketenangan hati dan tata krama selalu melampaui jalan pintas.',
+      } satisfies StoryConversationMasterText,
+
+      master_nanda: {
+        nametag: 'Master Nanda',
+        speakerHeader: 'Master Nanda — Penjaga Wilayah 2 (Yue & Yu)',
+        interactPrompt: '[Spasi / E] Bicara dengan Master Nanda',
+        conversationLines: [
+          'Salam hangat di Wilayah Kura-kura, Xiao Li! Aku Master Nanda, penjaga nilai keharmonisan Seni Musik (Yue) dan kendali tenang Seni Kereta (Yu).',
+          'Tadi Rival Natan melesat melewati pesisir rawa ini dengan tergesa-gesa tanpa peduli pada peserta lain. Dalam ajaran Khonghucu, ketenangan batin, Cinta Kasih (Ren), dan Kebijaksanaan (Zhi) jauh lebih mulia daripada ambisi semata.',
+          'Untuk menyalakan kebajikan Wu Chang di jalur ini, taklukkan Tangga Gunung Tai di tebing barat, Lintasan Kereta Seni Yu di dermaga selatan, serta Paviliun Musik Seni Yue di tenggara Wilayah Burung Hong!',
+        ],
+        arenaDirectionLine:
+          'Kunjungi Tangga Gunung Tai di barat, Lintasan Kereta Seni Yu di dermaga selatan Wilayah Kura-kura, dan Paviliun Musik Seni Yue di tenggara Wilayah Burung Hong!',
+        arenaAppreciationLine:
+          'Sungguh mengagumkan, Xiao Li! Keteguhanmu di arena Gunung Tai, Seni Yu, dan Seni Yue membuktikan bahwa harmoni batin melampaui ambisi tergesa.',
+      } satisfies StoryConversationMasterText,
+
+      master_ardo: {
+        nametag: 'Master Ardo',
+        speakerHeader: 'Master Ardo — Penjaga Wilayah 3 (Cuju)',
+        interactPrompt: '[Spasi / E] Bicara dengan Master Ardo',
+        conversationLines: [
+          'Hei, Xiao Li! Selamat datang di Wilayah Burung Hong! Aku Master Ardo, Penjaga Wilayah Cuju.',
+          'Baru saja aku memergoki Rival Natan mencoba bermain curang agar cepat lolos dari lapangan ini! Aku menegurnya, tetapi ia malah kabur menuju arah Gerbang Naga.',
+          'Ingatlah, cahaya kebajikan Wu Chang hanya menyala lewat kemenangan jujur di arena mini-game—Lapangan Cuju ada tepat di selatan posisiku. Sebelum bertanding, mari renungkan 1 Pertanyaan Moral tentang keadilan dan sportivitas dariku!',
+        ],
+        arenaDirectionLine:
+          'Datangilah langsung Lapangan Cuju tepat di sebelah selatan sini dan Paviliun Seni Yue di tenggara untuk menyalakan kebajikan Wu Chang lewat mini-game!',
+        arenaAppreciationLine:
+          'Kerja sama dan sportivitasmu di Lapangan Cuju sungguh patut diapresiasi, Xiao Li! Rival Natan tak akan sanggup menandingi permainan jujurmu.',
+        moralTitle: 'Master Ardo — Pertanyaan Moral Keadilan & Sportivitas',
+        moralSituation:
+          'Dalam laga Cuju penentuan, bola sempat menyentuh tanganmu sebelum masuk gawang. Wasit tidak melihatnya dan hendak mengesahkan gol kemenangan timmu. Apa tindakanmu?',
+        moralOptions: [
+          {
+            label:
+              '1. Mengakui jujur kepada wasit bahwa bola menyentuh tangan, walau gol dibatalkan, demi keadilan dan sportivitas.',
+            feedback:
+              'Pujian Master Ardo: “Mantap, Xiao Li! Menegakkan kebenaran dan keadilan (Yi) meski merugikan diri sendiri membuktikan kamu kesatria sejati (Junzi)!”',
+          },
+          {
+            label:
+              '2. Diam saja agar timmu menang cepat, toh Rival Natan juga tadi mencoba bermain curang.',
+            feedback:
+              'Refleksi Master Ardo: “Kecurangan Rival Natan tidak pernah membenarkan kita ikut curang! Kebajikan Yi (Kebenaran/Keadilan) menuntut sportivitas yang lurus di segala situasi. Coba pilih sikap yang adil!”',
+          },
+        ],
+        postMoralPraiseLines: [
+          'Luar biasa, Xiao Li! Renunganmu tentang kejujuran dan sportivitas sungguh mencerminkan jiwa seorang Junzi — sangat kontras dengan sikap curang Rival Natan.',
+          'Bawa semangat keadilan itu ke medan pertandingan sesungguhnya! Ingat, cahaya Lima Kebajikan Wu Chang hanya menyala ketika kamu menuntaskan mini-game di arena-arena Pulau Si Ling.',
+        ],
+      } satisfies StoryMoralMasterText,
+    },
+
+    rivalNatanGate: {
+      nametag: 'Rival Natan',
+      speakerHeader: 'Rival Natan — Penantang di Gerbang Naga',
+      interactPrompt: '[Spasi / E] Hadapi Rival Natan',
+      beforeFiveVirtuesLines: [
+        'Sial! Kenapa Gerbang Naga ini tetap membeku dan menolak kubuka padahal aku sampai duluan?!',
+        'Jangan menertawakanku, Xiao Li! Kumpulkan saja dulu 5/5 Wu Chang kalau kau benar-benar berani adu argumen denganku di depan Gerbang Naga!',
+      ],
+      confrontationLines: [
+        'Berhenti di situ, Xiao Li! Jangan harap kau bisa melenggang masuk ke Gerbang Naga begitu saja!',
+        'Gerbang ini menolak membukanya untukku hanya karena aku mengabaikan Wu Chang?! Omong kosong! Aku jauh lebih cepat dan ambisius darimu!',
+        'Kalau kau merasa ajaran Khonghucu, Enam Seni, dan 5/5 Wu Chang itu sungguh berharga, buktikan lewat adu argumen 5 pertanyaan di Kuis Gerbang Naga sekarang juga!',
+      ],
+      acceptQuizLabel: 'Hadapi Kuis Gerbang Naga',
+      declineQuizLabel: 'Siapkan Diri Dulu',
+      afterQuizPassedLines: [
+        'Hmph... Aku akui kau unggul dalam adu argumen ajaran Wu Chang, Xiao Li. Gerbang Naga memang hanya terbuka bagi hati yang teruji.',
+        'Mau menguji kembali pemahamanmu di Kuis Gerbang Naga, atau langsung melangkah ke Gerbang Naga?',
+      ],
+      replayQuizLabel: 'Ulangi Kuis',
+      enterGateAfterQuizLabel: 'Masuki Gerbang Naga',
+    },
+  },
+
+  // =========================================================================
+  // Kuis Gerbang Naga (5 Pertanyaan Pilihan Ganda — Adu Argumen vs Rival Natan)
+  // =========================================================================
+  dragonGateQuiz: {
+    // TODO(review-matakin): Tinjau kelima pertanyaan pilihan ganda Kuis Gerbang Naga (Wu Chang,
+    // Liu Yi / Enam Seni, Guru Kongzi abad ke-6 SM / Zaman Musim Semi & Gugur, Xiushen, dan Yi/Xin).
+    sceneTitle: 'Kuis Gerbang Naga — Adu Argumen vs Rival Natan',
+    xiaoLiTag: 'Xiao Li',
+    natanTag: 'Rival Natan',
+    questionCounter: (current: number, total: number): string =>
+      `Pertanyaan ${current} / ${total}`,
+    scoreBadge: (score: number, total: number): string =>
+      `Benar: ${score}/${total}  (Lulus ≥ 3)`,
+    controlsHint: 'Klik opsi atau tekan tombol angka [1]–[4]  •  ↑/↓ & Enter pilih',
+    feedbackCorrectTitle: '✓ Jawaban Benar!',
+    feedbackWrongTitle: '✕ Kurang Tepat',
+    nextQuestionButton: 'Soal Berikutnya [Spasi]',
+    seeResultButton: 'Lihat Hasil Ujian [Spasi]',
+    retryQuizButton: 'Ulangi Ujian Kuis',
+    backToIslandButton: 'Kembali ke Pulau',
+    continueToGateButton: 'Hadapi Uji Tanding Kehormatan [Spasi]',
+    failHeading: 'Ujian Kuis Belum Lulus!',
+    failScoreLine: (score: number, total: number): string =>
+      `Skor Akhir: ${score} / ${total} Benar  (Syarat lulus minimal 3 / ${total})`,
+    failNatanMock:
+      'Rival Natan: “Ha ha ha! Baru segitu saja pemahamanmu tentang Wu Chang dan Enam Seni, Xiao Li?! Kalau argumenmu masih goyah, jangan bermimpi membuka Gerbang Naga! Ulangi ujianmu!”',
+    passHeading: 'Lulus Kuis Gerbang Naga!',
+    passScoreLine: (score: number, total: number): string =>
+      `Skor Akhir: ${score} / ${total} Benar  •  Bonus Bar Harmoni Awal: +${Math.min(15, score * 3)}%`,
+    passNatanShockLines: [
+      'Rival Natan: “Cih...! Jangan besar kepala dulu hanya karena menang adu argumen, Xiao Li!”',
+      'Rival Natan: “Teori kebajikan di atas kertas itu mudah! Kalau memang layak melewati Gerbang Naga, buktikan langsung kendali dirimu di Uji Tanding Kehormatan!”',
+    ],
+    questions: {
+      q1_wuchang: {
+        prompt:
+          'Rival Natan: “Kalau kau benar-benar paham Wu Chang, sebutkan makna lengkap Lima Kebajikan dalam ajaran Khonghucu!”',
+        options: [
+          '1. Kekuatan, Kecepatan, Kemenangan, Kekayaan, dan Ketenaran',
+          '2. Ren (Cinta Kasih), Yi (Kebenaran), Li (Kesusilaan), Zhi (Kebijaksanaan), dan Xin (Dapat Dipercaya)',
+          '3. Menang tanpa aturan, cepat tanpa latihan, dan berjuang seorang diri',
+          '4. Lima gelar bangsawan pada masa kekaisaran Tiongkok kuno',
+        ],
+        correctFeedback:
+          'Tepat! Wu Chang terdiri atas Ren (仁), Yi (義), Li (禮), Zhi (智), dan Xin (信) sebagai penuntun budi pekerti.',
+        wrongFeedback:
+          'Kurang tepat. Wu Chang adalah Lima Kebajikan: Ren (Cinta Kasih), Yi (Kebenaran), Li (Kesusilaan), Zhi (Kebijaksanaan), dan Xin (Dapat Dipercaya).',
+      },
+      q2_liuyi: {
+        prompt:
+          'Rival Natan: “Turnamen ini memperlombakan Enam Seni (Liu Yi). Memangnya apa tujuan sejati mempelajari Enam Seni klasik itu?”',
+        options: [
+          '1. Hanya untuk mengalahkan lawan dengan segala cara agar cepat terkenal',
+          '2. Mengumpulkan harta sebanyak-banyaknya dari setiap negeri',
+          '3. Membina keseimbangan batin, tata krama, keharmonisan, dan kecakapan diri yang utuh',
+          '4. Menghindari kewajiban belajar dan mencari jalan pintas menuju Gerbang Naga',
+        ],
+        correctFeedback:
+          'Benar! Enam Seni (Li, Yue, She, Yu, Kaligrafi, Berhitung) melatih budi pekerti, keharmonisan batin, dan keterampilan seimbang.',
+        wrongFeedback:
+          'Belum tepat. Tujuan Liu Yi (Enam Seni) adalah membina keseimbangan batin, tata krama, keharmonisan, dan kecakapan diri yang utuh.',
+      },
+      q3_kongzi_era: {
+        prompt:
+          'Rival Natan: “Ajaran ini berasal dari Guru Kongzi. Coba buktikan, pada era sejarah manakah Guru Kongzi hidup dan mengajar?”',
+        options: [
+          '1. Abad ke-6 SM pada Zaman Musim Semi dan Gugur (Chunqiu) di Tiongkok kuno',
+          '2. Abad ke-19 M pada masa Revolusi Industri di Eropa',
+          '3. Abad ke-15 M pada masa penjelajahan samudra modern',
+          '4. Abad ke-20 M setelah era teknologi komputer berkembang',
+        ],
+        correctFeedback:
+          'Tepat sekali! Guru Kongzi hidup sekitar abad ke-6 SM (551–479 SM) pada Zaman Musim Semi dan Gugur di Tiongkok kuno.',
+        wrongFeedback:
+          'Kurang tepat. Guru Kongzi hidup pada abad ke-6 SM di era Zaman Musim Semi dan Gugur (Chunqiu) Tiongkok kuno.',
+      },
+      q4_xiushen: {
+        prompt:
+          'Rival Natan: “Dalam ajaran pembinaan diri (Xiushen) di tradisi Khonghucu, dari manakah keharmonisan masyarakat harus dimulai?”',
+        options: [
+          '1. Menyalahkan orang lain setiap kali menghadapi kegagalan',
+          '2. Menunggu orang lain berubah lebih dulu sebelum memperbaiki diri',
+          '3. Mengabaikan tata krama demi mengejar ambisi pribadi',
+          '4. Membina diri sendiri dengan jujur, memeriksa hati, dan menumbuhkan budi pekerti',
+        ],
+        correctFeedback:
+          'Benar! Ajaran Xiushen (pembinaan diri) menegaskan bahwa harmoni keluarga dan masyarakat berawal dari memperbaiki diri sendiri.',
+        wrongFeedback:
+          'Kurang tepat. Pembinaan diri (Xiushen) mengajarkan bahwa harmoni berawal dari membina diri sendiri dengan jujur dan memeriksa hati.',
+      },
+      q5_yi_fairness: {
+        prompt:
+          'Rival Natan: “Terakhir! Jika ada peluang menang dengan cara curang saat wasit tak melihat, sikap apa yang mencerminkan Yi dan Xin?”',
+        options: [
+          '1. Memanfaatkannya diam-diam supaya cepat membuka Gerbang Naga',
+          '2. Tetap bermain jujur dan sportif, karena kebenaran dan kepercayaan lebih mulia daripada kemenangan palsu',
+          '3. Meniru kecurangan lawan agar pertandingan terasa impas',
+          '4. Menyalahkan juri dan meninggalkan arena begitu saja',
+        ],
+        correctFeedback:
+          'Sempurna! Kebajikan Yi (Kebenaran/Keadilan) dan Xin (Dapat Dipercaya) menjunjung kejujuran dan sportivitas di segala keadaan.',
+        wrongFeedback:
+          'Kurang tepat. Kebajikan Yi dan Xin menuntut kita tetap jujur dan sportif, bukan meraih kemenangan palsu lewat kecurangan.',
+      },
+    } satisfies Record<QuizQuestionId, QuizQuestionText>,
+  },
+
+  // =========================================================================
+  // Final Boss 1v1: Uji Tanding Kehormatan (Wude & Lima Kebajikan Wu Chang)
+  // =========================================================================
+  bossDuel: {
+    // TODO(review-matakin): Tinjau istilah Wude (Etika Bela Diri), Lima Kebajikan (Wu Chang:
+    // Ren, Yi, Li, Zhi, Xin), pembinaan diri (Xiushen), konsep Junzi, serta petuah penutup
+    // Guru Kongzi (hanya hadir sebagai suara/siluet non-playable) agar akurat dan penuh hormat.
+    topBannerLabel: 'UJI TANDING KEHORMATAN',
+    playerName: 'XIAO LI',
+    playerSubtitle: 'Wude • Lima Kebajikan',
+    bossName: 'RIVAL NATAN',
+    bossSubtitlePhase1: 'Penantang Ambisius',
+    bossSubtitlePhase2: 'Ambisi Memuncak!',
+    harmonyBarLabel: 'BAR HARMONI WU CHANG',
+    harmonyReadyBadge: '[SPASI] JURUS HARMONI SIAP!',
+    harmonyQuizBonusToast: (score: number, percent: number): string =>
+      `Bonus Kuis (${score}/5): Bar Harmoni +${percent}%`,
+    controlsBar:
+      '[A/D / ←→] Gerak • [W/↑] Lompat • [J] Kombo 3x • [K] Tebasan Yi • [L/S] Perisai Li • [Spasi] Jurus 100%',
+    roundStartPre: 'FINAL ROUND',
+    roundStartGo: 'FINAL ROUND — MULAI!',
+    koBanner: 'K.O.',
+    timeUpWinBanner: 'WAKTU HABIS — XIAO LI UNGGUL!',
+    timeUpLoseBanner: 'WAKTU HABIS',
+    comboCallout: (hits: number): string => `KOMBO ${hits} HIT!`,
+    guardCallout: 'PERISAI LI! (-80% DMG)',
+    heavyCallout: 'TEBASAN YI!',
+    jumpCallout: 'LANGKAH ZHI',
+    ultimateBanner: '✦ JURUS HARMONI LIMA KEBAJIKAN! ✦',
+    ultimateSubtitle: '仁 Ren • 義 Yi • 禮 Li • 智 Zhi • 信 Xin',
+    shadowDashWarning: '⚠ SHADOW DASH!',
+    bossPhase2Callout: 'Rival Natan mulai serius!',
+    bossCounterCallout: 'NATAN TANGKIS • BALAS!',
+    bossEvadeCallout: 'NATAN MENGHINDAR!',
+    bossHeavyBreakerCallout: 'HENTAKAN AMBISI!',
+    controlsGuideModal: {
+      heading: 'PANDUAN UJI TANDING KEHORMATAN',
+      entries: [
+        {
+          keys: 'A / D atau Panah ← / →',
+          action: 'Gerak Maju / Mundur',
+        },
+        {
+          keys: 'W atau Panah ↑',
+          action: 'Lompat (Langkah Zhi)',
+        },
+        {
+          keys: 'J (ketuk 3x)',
+          action: 'Serangan Cepat / 3-Hit Combo',
+        },
+        {
+          keys: 'K',
+          action: 'Serangan Berat (Tebasan Yi — efek knockback)',
+        },
+        {
+          keys: 'Tahan L atau S',
+          action: 'Tangkis (Perisai Li — tahan 80% damage & isi Bar Harmoni)',
+        },
+        {
+          keys: 'Space',
+          action: 'Jurus Harmoni Lima Kebajikan (saat Bar Harmoni 100%)',
+        },
+      ],
+      tipText:
+        'Tips: Saat Rival Natan berkilat merah (aba-aba Shadow Dash), segera tahan L/S untuk menangkis atau tekan W untuk melompat!',
+      closeButton: 'Tutup & Mulai Duel',
+      closeHint: 'Klik tombol atau tekan [Enter] / [Space] untuk memulai',
+    },
+    defeatModal: {
+      heading: 'Uji Tanding Belum Berhasil',
+      koReason:
+        'Pertahanan Xiao Li terdesak oleh tekanan ambisi Rival Natan. Tenangkan napas dan atur tempo!',
+      timeReason:
+        'Waktu Uji Tanding habis sementara Rival Natan masih unggul HP. Tingkatkan ketepatan seranganmu!',
+      tipText:
+        'Tips Wude: Hindari spam [J] terus-menerus! Tangkis dengan [L]/[S] (Perisai Li, +10% Harmoni) atau lompat [W]/[↑] saat kilatan merah Shadow Dash, lalu balas dengan [K] Tebasan Yi & [Spasi] Jurus Harmoni!',
+      rematchButton: 'Tanding Ulang Duel',
+      rematchHint: 'Klik tombol atau tekan [Spasi] / [Enter] / [R] untuk langsung tanding ulang',
+    },
+    xiushenModal: {
+      badge: '✦ KEPUTUSAN AKHIR (XIUSHEN) ✦',
+      heading: 'Etika Bela Diri (Wude) Seorang Junzi',
+      prompt:
+        'Rival Natan berlutut terengah-engah di hadapan Gerbang Naga. Tanpa kebencian maupun kesombongan, bagaimana Xiao Li menutup Uji Tanding Kehormatan ini?',
+      chooseHint: 'Klik pilihan atau tekan [1] / [2]  •  ↑/↓ & Enter untuk memilih',
+      choices: [
+        {
+          id: 'invite_xiushen' as XiushenChoiceId,
+          label: '1. Ulurkan tangan dan ajak Natan memulai pembinaan diri (Xiushen) bersama.',
+        },
+        {
+          id: 'conquer_ego' as XiushenChoiceId,
+          label: '2. Ingatkan bahwa kemenangan sejati adalah menaklukkan ego, lalu bantu ia berdiri.',
+        },
+      ],
+    },
+    resolution: {
+      continueHint: 'Spasi / Enter / Klik untuk lanjut',
+      finishToEndingHint: 'Spasi / Enter / Klik menuju Gerbang Naga ✦',
+      xiaoLiByChoice: {
+        invite_xiushen:
+          '“Berdirilah, Natan. Uji tanding ini bukan untuk merendahkan siapa pun. Mari kita mulai pembinaan diri (Xiushen) bersama dengan hati tenang dan saling menghormati.”',
+        conquer_ego:
+          '“Pegang tanganku, Natan. Kemenangan sejati bukanlah mengalahkan orang lain, melainkan menaklukkan ego di dalam diri sendiri. Mari bangkit bersama.”',
+      } satisfies Record<XiushenChoiceId, string>,
+      xiaoLiSpeaker: 'Xiao Li — Pejuang Wu Chang',
+      natanSpeaker: 'Rival Natan — Tersadar & Rendah Hati',
+      natanLines: [
+        '“...Hah... Kau benar-benar mengulurkan tangan setelah semua sikap sombongku, Xiao Li? Aku... benar-benar keliru selama ini.”',
+        '“Maafkan kesombonganku, Xiao Li, dan maafkan aku, para Master. Kini aku paham: kekuatan tanpa Cinta Kasih (Ren), Kebenaran (Yi), Kesusilaan (Li), Kebijaksanaan (Zhi), dan Dapat Dipercaya (Xin) hanyalah ambisi kosong. Izinkan aku memulai pembinaan diri (Xiushen) bersama kalian!”',
+      ],
+      mastersAppreciation: [
+        {
+          speakerKey: 'master_eben' as const,
+          speakerName: 'Master Eben — Penjaga Wilayah 1 (Seni Li)',
+          line: '“Luar biasa, Xiao Li! Engkau bertanding dengan tata krama (Li) dan etika bela diri (Wude) yang luhur—tegas dalam prinsip, namun tetap lembut saat lawan telah tersadar.”',
+        },
+        {
+          speakerKey: 'master_nanda' as const,
+          speakerName: 'Master Nanda — Penjaga Wilayah 2 (Yue & Yu)',
+          line: '“Sungguh menenteramkan melihat uji tanding ini! Ketenangan batinmu mengubah pertentangan menjadi harmoni, bahkan menyentuh hati Natan tanpa amarah sedikit pun.”',
+        },
+        {
+          speakerKey: 'master_ardo' as const,
+          speakerName: 'Master Ardo — Penjaga Wilayah 3 (Cuju)',
+          line: '“Mantap sekali, Xiao Li! Tebasan Yi yang sportif dan keberanianmu mengulurkan tangan kepada Natan adalah wujud sportivitas sejati seorang Junzi. Selamat datang di jalan kebajikan, Natan!”',
+        },
+        {
+          speakerKey: 'kongzi' as const,
+          speakerName: 'Suara Guru (Kongzi)',
+          line: '“Mengalahkan lawan dengan kekuatan belum tentu mulia; menaklukkan ego sendiri lalu membangkitkan kebaikan di hati sesama, itulah buah sejati Wude dan Lima Kebajikan (Wu Chang). Kini Gerbang Naga terbuka penuh kehormatan bagimu, Xiao Li.”',
+        },
+      ],
+    },
+  },
 } as const;
+
+export function formatMasterDynamicLines(params: {
+  readonly masterId: StoryHeroMasterId;
+  readonly unlockedCount: number;
+  readonly totalVirtues: number;
+  readonly hasWonRegionMiniGame: boolean;
+  readonly includeConversationIntro?: boolean;
+}): readonly string[] {
+  const masterText = ID_TEXT.story.masters[params.masterId];
+  const dyn = ID_TEXT.story.dynamicProgress;
+  const lines: string[] = [];
+
+  if (params.includeConversationIntro) {
+    lines.push(...masterText.conversationLines);
+  }
+
+  lines.push(dyn.statusLine(params.unlockedCount, params.totalVirtues));
+
+  lines.push(
+    params.hasWonRegionMiniGame
+      ? masterText.arenaAppreciationLine
+      : masterText.arenaDirectionLine,
+  );
+
+  if (params.unlockedCount >= params.totalVirtues) {
+    lines.push(dyn.dragonGateReadyLine);
+  }
+
+  return lines;
+}
