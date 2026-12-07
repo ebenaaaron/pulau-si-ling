@@ -1,0 +1,41 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "lib": ["ES2022"],
+    "moduleResolution": "Bundler",
+    "rootDir": ".",
+    "outDir": "dist-test",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "noEmit": false
+  },
+  "include": [
+    "src/game/config.ts",
+    "src/game/virtues.ts",
+    "src/game/dragonGate.ts",
+    "src/game/audioPreferences.ts",
+    "src/game/progressStore.ts",
+    "src/game/islandRegions.ts",
+    "src/game/islandMapData.ts",
+    "src/game/islandWorldData.ts",
+    "src/game/playerMobility.ts",
+    "src/game/textures/textureKeys.ts",
+    "src/i18n/id.ts",
+    "src/minigames/types.ts",
+    "src/minigames/archery/archeryLogic.ts",
+    "src/minigames/li/liRitualLogic.ts",
+    "src/minigames/mountTai/mountTaiLogic.ts",
+    "src/minigames/yu/yuChariotLogic.ts",
+    "src/minigames/yue/yueMusicLogic.ts",
+    "src/minigames/journey/kongziJourneyLogic.ts",
+    "src/minigames/cuju/cujuLogic.ts",
+    "src/minigames/calligraphy/calligraphyLogic.ts",
+    "src/minigames/math/mathAbacusLogic.ts",
+    "tests/**/*.ts",
+    "tests/**/*.d.ts"
+  ]
+}
